@@ -1,0 +1,72 @@
+{
+ "主楼": {
+  "panoId": "483998",
+  "facade": "assets/walk/483998_facade.jpg",
+  "ground": "assets/walk/483998_ground.jpg"
+ },
+ "图书馆门前": {
+  "panoId": "465280",
+  "facade": "assets/walk/465280_facade.jpg",
+  "ground": "assets/walk/465280_ground.jpg"
+ },
+ "风华餐厅": {
+  "panoId": "465336",
+  "facade": "assets/walk/465336_facade.jpg",
+  "ground": "assets/walk/465336_ground.jpg"
+ },
+ "一食堂（风华餐厅、万友餐厅）外": {
+  "panoId": "465240",
+  "facade": "assets/walk/465240_facade.jpg",
+  "ground": "assets/walk/465240_ground.jpg"
+ },
+ "学生宿舍12栋外": {
+  "panoId": "465255",
+  "facade": "assets/walk/465255_facade.jpg",
+  "ground": "assets/walk/465255_ground.jpg"
+ },
+ "第二教学楼": {
+  "panoId": "465356",
+  "facade": "assets/walk/465356_facade.jpg",
+  "ground": "assets/walk/465356_ground.jpg"
+ },
+ "逸夫楼前": {
+  "panoId": "465234",
+  "facade": "assets/walk/465234_facade.jpg",
+  "ground": "assets/walk/465234_ground.jpg"
+ },
+ "信软大厦旁": {
+  "panoId": "465265",
+  "facade": "assets/walk/465265_facade.jpg",
+  "ground": "assets/walk/465265_ground.jpg"
+ },
+ "微固楼旁": {
+  "panoId": "465276",
+  "facade": "assets/walk/465276_facade.jpg",
+  "ground": "assets/walk/465276_ground.jpg"
+ },
+ "科研楼旁": {
+  "panoId": "465331",
+  "facade": "assets/walk/465331_facade.jpg",
+  "ground": "assets/walk/465331_ground.jpg"
+ },
+ "通信楼对面": {
+  "panoId": "465287",
+  "facade": "assets/walk/465287_facade.jpg",
+  "ground": "assets/walk/465287_ground.jpg"
+ },
+ "第四教学楼外": {
+  "panoId": "465325",
+  "facade": "assets/walk/465325_facade.jpg",
+  "ground": "assets/walk/465325_ground.jpg"
+ },
+ "足球场": {
+  "panoId": "465218",
+  "facade": "assets/walk/465218_facade.jpg",
+  "ground": "assets/walk/465218_ground.jpg"
+ },
+ "主楼广场": {
+  "panoId": "465222",
+  "facade": "assets/walk/465222_facade.jpg",
+  "ground": "assets/walk/465222_ground.jpg"
+ }
+}

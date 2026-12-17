@@ -1,0 +1,202 @@
+{
+  "campus": "沙河校区",
+  "scale": "1 unit = 1 m",
+  "center": {
+    "lng": 104.0971288,
+    "lat": 30.67771305
+  },
+  "note": "建筑体量和道路为基于实景照片贴图的近似布置，并非测绘数据。",
+  "buildings": [
+    {
+      "id": "main",
+      "name": "主楼",
+      "x": 35,
+      "z": -32,
+      "w": 56,
+      "d": 26,
+      "h": 22,
+      "facade": "assets/walk/483998_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "library",
+      "name": "图书馆",
+      "x": -198,
+      "z": -78,
+      "w": 44,
+      "d": 30,
+      "h": 20,
+      "facade": "assets/walk/465280_facade.jpg",
+      "interact": "library"
+    },
+    {
+      "id": "canteen1",
+      "name": "一食堂（风华餐厅）",
+      "x": 228,
+      "z": 21,
+      "w": 50,
+      "d": 28,
+      "h": 14,
+      "facade": "assets/walk/465240_facade.jpg",
+      "interact": "canteen"
+    },
+    {
+      "id": "canteen2",
+      "name": "二食堂（阳光餐厅）",
+      "x": 165,
+      "z": 40,
+      "w": 44,
+      "d": 24,
+      "h": 13,
+      "facade": "assets/walk/465280_facade.jpg",
+      "interact": "canteen"
+    },
+    {
+      "id": "dorm12",
+      "name": "学生宿舍12栋",
+      "x": 111,
+      "z": 229,
+      "w": 48,
+      "d": 18,
+      "h": 24,
+      "facade": "assets/walk/465255_facade.jpg",
+      "interact": "dorm"
+    },
+    {
+      "id": "teach2",
+      "name": "第二教学楼",
+      "x": 79,
+      "z": -202,
+      "w": 54,
+      "d": 24,
+      "h": 18,
+      "facade": "assets/walk/465356_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "yifu",
+      "name": "逸夫楼",
+      "x": 180,
+      "z": -155,
+      "w": 42,
+      "d": 22,
+      "h": 19,
+      "facade": "assets/walk/465234_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "xinruan",
+      "name": "信软大厦",
+      "x": 277,
+      "z": -97,
+      "w": 40,
+      "d": 24,
+      "h": 26,
+      "facade": "assets/walk/465265_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "weigu",
+      "name": "微固楼",
+      "x": -139,
+      "z": -38,
+      "w": 36,
+      "d": 20,
+      "h": 18,
+      "facade": "assets/walk/465276_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "keyan",
+      "name": "科研楼",
+      "x": 88,
+      "z": -80,
+      "w": 38,
+      "d": 20,
+      "h": 20,
+      "facade": "assets/walk/465331_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "tongxin",
+      "name": "通信楼",
+      "x": 124,
+      "z": -53,
+      "w": 32,
+      "d": 18,
+      "h": 17,
+      "facade": "assets/walk/465287_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "teach4",
+      "name": "第四教学楼",
+      "x":   32,
+      "z":   10,
+      "w": 44,
+      "d": 22,
+      "h": 18,
+      "facade": "assets/walk/465325_facade.jpg",
+      "interact": "teaching"
+    },
+    {
+      "id": "stadium",
+      "name": "体育场",
+      "x": -37,
+      "z": 122,
+      "w": 130,
+      "d": 90,
+      "h": 4,
+      "facade": "assets/walk/465218_facade.jpg",
+      "interact": "sport",
+      "field": true
+    }
+  ],
+  "roads": [
+    {
+      "name": "主楼前主路",
+      "x1": -290,
+      "z1": 45,
+      "x2": 290,
+      "z2": 45,
+      "width": 14
+    },
+    {
+      "name": "中轴路",
+      "x1": 0,
+      "z1": 230,
+      "x2": 0,
+      "z2": -230,
+      "width": 12
+    },
+    {
+      "name": "东门路",
+      "x1": 220,
+      "z1": 230,
+      "x2": 220,
+      "z2": -230,
+      "width": 10
+    },
+    {
+      "name": "图书馆路",
+      "x1": -290,
+      "z1": -78,
+      "x2": 0,
+      "z2": -78,
+      "width": 10
+    },
+    {
+      "name": "西门路",
+      "x1": -290,
+      "z1": -60,
+      "x2": -200,
+      "z2": -60,
+      "width": 8
+    }
+  ],
+  "spawn": {
+    "x": 35,
+    "z": -32,
+    "yaw": 0
+  }
+}

@@ -1,0 +1,3122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>成电校园漫游 · 全景交互原型</title>
+<style>
+  :root { --ink:#e8ecf4; --dim:#9aa4b8; --panel:rgba(14,18,28,.78); --line:rgba(255,255,255,.12); --accent:#d9a441; --green:#5fb878; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#0a0d14; color:var(--ink); font-family:"Microsoft YaHei","Noto Sans SC",sans-serif; }
+  #scene { position:fixed; inset:0; }
+  #scene canvas { display:block; width:100%; height:100%; }
+  #loading { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:radial-gradient(circle at 50% 40%,#1a2233,#080b11 70%); z-index:50; transition:opacity .5s; }
+  #loading.hide { opacity:0; pointer-events:none; }
+  #loading .title { font-size:26px; letter-spacing:6px; font-weight:700; color:#f0d9a8; }
+  #loading .sub { color:var(--dim); font-size:13px; }
+  #loading .bar { width:240px; height:3px; background:rgba(255,255,255,.12); overflow:hidden; }
+  #loading .bar i { display:block; height:100%; width:30%; background:var(--accent); animation:load 1s infinite ease-in-out; }
+  @keyframes load { 0%{transform:translateX(-110%)} 100%{transform:translateX(360%)} }
+  .hud { position:fixed; z-index:10; user-select:none; }
+  #topbar { top:0; left:0; right:0; display:flex; align-items:center; gap:14px; padding:10px 16px; background:linear-gradient(180deg,rgba(4,6,10,.75),transparent); }
+  #campusSwitch { display:flex; gap:6px; }
+  #campusSwitch button, .panel button, #panel button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px 12px; font-size:13px; cursor:pointer; font-family:inherit; }
+  #campusSwitch button.on, .tab.on { border-color:var(--accent); color:var(--accent); }
+  #topbar .grow { flex:1; }
+  #topbar .clock { font-family:Consolas,monospace; font-size:13px; color:#cfe3ff; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  #minimapWrap { position:fixed; right:16px; top:64px; width:210px; height:210px; z-index:10; border-radius:10px; overflow:hidden; background:var(--panel); border:1px solid var(--line); }
+  #minimap { width:100%; height:100%; display:block; }
+  #minimapWrap .label { position:absolute; left:8px; bottom:6px; font-size:11px; color:var(--dim); }
+  #crosshair { left:50%; top:50%; width:16px; height:16px; transform:translate(-50%,-50%); pointer-events:none; }
+  #crosshair::before, #crosshair::after { content:""; position:absolute; background:rgba(255,255,255,.55); }
+  #crosshair::before { left:7px; top:0; width:2px; height:16px; }
+  #crosshair::after { left:0; top:7px; width:16px; height:2px; }
+  #place { left:50%; bottom:120px; transform:translateX(-50%); text-align:center; text-shadow:0 2px 6px #000; pointer-events:none; }
+  #place .name { font-size:20px; font-weight:600; letter-spacing:2px; }
+  #place .mode { font-size:12px; color:var(--dim); margin-top:4px; }
+  #hint { left:16px; bottom:16px; font-size:12px; line-height:1.9; color:#c9d4e6; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; min-width:220px; }
+  #hint kbd { background:rgba(255,255,255,.14); border-radius:4px; padding:0 5px; font-family:Consolas,monospace; font-size:11px; }
+  #status { right:16px; bottom:16px; font-size:12px; color:var(--dim); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  #status b { color:#e8f0ff; }
+  #panel { position:fixed; right:16px; top:288px; width:300px; max-height:calc(100vh - 360px); overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; z-index:11; padding:10px; }
+  #panel.hidden { display:none; }
+  #panel .tabs { display:flex; gap:6px; margin-bottom:8px; }
+  #panel .tabs button { flex:1; }
+  #panel .list { display:flex; flex-direction:column; gap:6px; }
+  .sceneItem { display:flex; align-items:center; gap:8px; padding:6px; border-radius:6px; cursor:pointer; border:1px solid transparent; }
+  .sceneItem:hover { background:rgba(255,255,255,.06); }
+  .sceneItem.on { border-color:var(--accent); background:rgba(217,164,65,.12); }
+  .sceneItem img { width:44px; height:32px; object-fit:cover; border-radius:4px; background:#222; }
+  .sceneItem span { font-size:12px; }
+  #hotspotLayer { position:fixed; inset:0; pointer-events:none; z-index:5; overflow:hidden; }
+  .hotspot { position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer; display:flex; flex-direction:column; align-items:center; }
+  .hotspot .dot { width:26px; height:26px; border-radius:50%; border:2px solid #fff; background:rgba(217,164,65,.85); display:flex; align-items:center; justify-content:center; font-size:13px; color:#1a1305; box-shadow:0 2px 8px rgba(0,0,0,.5); }
+  .hotspot .txt { margin-top:2px; font-size:11px; background:rgba(0,0,0,.62); padding:1px 6px; border-radius:4px; white-space:nowrap; }
+  .walkMode #crosshair { left:50%; top:62%; }
+  #groundNav { left:50%; bottom:30px; transform:translateX(-50%); display:flex; gap:8px; }
+  #groundNav button { width:52px; height:52px; font-size:18px; border-radius:10px; }
+  .lifebar { left:16px; top:64px; display:flex; flex-direction:column; gap:6px; }
+  .lifebar .item { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12px; color:#d5def0; min-width:190px; }
+  .lifebar .item b { color:#f0d9a8; }
+  #rainOverlay, #nightOverlay { position:fixed; inset:0; pointer-events:none; z-index:4; }
+  #rainOverlay { opacity:0; transition:opacity .6s; background-repeat:repeat; background-size:220px 220px; }
+  @keyframes rainfall { 0% { background-position:0 -220px; } 100% { background-position:-40px 0; } }
+  #nightOverlay { opacity:0; transition:opacity .8s; background:radial-gradient(circle at 50% 45%, rgba(8,14,30,0) 30%, rgba(4,8,22,.55) 100%); }
+  #weatherBadge { margin-left:auto; font-size:12px; color:#cfe3ff; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
+  #toast { left:50%; top:70px; transform:translateX(-50%); background:rgba(10,14,22,.92); border:1px solid var(--accent); border-radius:8px; padding:8px 16px; font-size:13px; opacity:0; transition:opacity .3s; pointer-events:none; z-index:30; }
+  #toast.show { opacity:1; }
+  #modal { position:fixed; inset:0; background:rgba(3,5,9,.6); z-index:40; display:none; align-items:center; justify-content:center; }
+  #modal.show { display:flex; }
+  #modal .box { width:420px; max-width:90vw; background:#121826; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  #modal h3 { margin:0 0 10px; font-size:16px; color:#f0d9a8; }
+  #modal .row { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.07); font-size:13px; }
+  #modal .row:last-child { border-bottom:0; }
+  #modal .row button { padding:3px 10px; font-size:12px; }
+  #modal .close { margin-top:12px; width:100%; }
+  @media (max-width: 820px) {
+    #topbar { flex-wrap:wrap; gap:8px; padding:8px 10px; }
+    #topbar .grow { display:none; }
+    #topbar button, #campusSwitch button { padding:5px 8px !important; font-size:12px !important; }
+    #topbar .clock { padding:5px 8px; font-size:12px; }
+    .lifebar { top:84px; left:10px; }
+    .lifebar .item { min-width:0; padding:4px 8px; font-size:11px; }
+    #minimapWrap { width:132px; height:132px; right:10px; top:84px; }
+    #hint { display:none; }
+    #taskPanel { left:10px !important; width:200px !important; }
+    #place { bottom:150px; }
+    #status { right:10px; bottom:10px; font-size:11px; padding:6px 9px; }
+    #groundNav { bottom:16px; }
+    #panel { top:224px; right:10px; width:min(300px, calc(100vw - 20px)); max-height:calc(100vh - 300px); }
+  }
+</style>
+</head>
+<body>
+<div id="loading"><div class="title">成电 · 校园漫游</div><div class="sub">正在接入全景与贴图场景…</div><div class="bar"><i></i></div></div>
+<div id="scene"></div>
+<div id="rainOverlay"></div>
+<div id="nightOverlay"></div>
+<div id="hotspotLayer"></div>
+<div class="hud" id="topbar">
+  <div id="campusSwitch">
+    <button data-campus="shahe" class="on">沙河校区</button>
+    <button data-campus="qsh">清水河校区</button>
+  </div>
+  <div class="grow"></div>
+  <button id="btnPanel" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;">场景列表</button>
+  <button id="btnToggleMode" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;">贴图行走模式</button>
+  <button id="btnWeather" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;" title="切换天气（R）">天气 · 晴</button>
+  <div class="clock" id="clock">08:00</div>
+</div>
+<div class="hud lifebar">
+  <div class="item">当前位置 <b id="lifePlace">-</b></div>
+  <div class="item">体力 <b id="lifeStamina">100</b> · 心情 <b id="lifeMood">平静</b></div>
+  <div class="item">今日课程 <b id="lifeClass">软工导论 08:30</b></div>
+  <div class="item">出行 <b id="lifeMove">步行</b> · 同学 <b id="lifeFriends">0</b> · 按 E 互动</div>
+  <div class="item">环境 <b id="lifeEnv">晴天 · 白天</b></div>
+</div>
+<div class="hud" id="crosshair"></div>
+<div class="hud" id="place"><div class="name" id="placeName">加载中</div><div class="mode" id="placeMode">点击画面并拖动鼠标环顾</div></div>
+<div class="hud" id="minimapWrap"><canvas id="minimap" width="420" height="420"></canvas><div class="label" id="mapLabel">校园小地图</div></div>
+<div class="hud" id="hint">
+  <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 连续步行 · <kbd>Shift</kbd> 加速 · <kbd>B</kbd> 骑自行车 · 鼠标拖动环顾</div>
+  <div>点击金色圆点切换真实全景点位 · <kbd>E</kbd> 交互 · <kbd>M</kbd> 全景/步行切换</div>
+  <div><kbd>Tab</kbd> 场景列表 · <kbd>J</kbd> 任务面板 · <kbd>R</kbd> 切换晴/雨 · <kbd>F</kbd> 进楼</div>
+  <div>进度自动保存 · 昼夜随校园时间变化</div>
+</div>
+<div class="hud" id="status">FPS <b id="fps">–</b> · 场景 <b id="sceneCount">0</b></div>
+<div id="panel" class="hidden">
+  <div class="tabs">
+    <button class="tab on" data-tab="grid">场景列表</button>
+    <button class="tab" data-tab="map">附近点位</button>
+  </div>
+  <div id="panelBody"></div>
+</div>
+<div class="hud" id="groundNav" style="display:none;position:fixed;z-index:10;user-select:none;">
+  <button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button>
+</div>
+<div id="toast"></div>
+<div id="modal"><div class="box"><h3 id="modalTitle">交互</h3><div id="modalBody"></div><button class="close" id="modalClose" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;">关闭</button></div></div>
+
+<script src="./data.js"></script>
+<script src="./assets/walk/worlds.js"></script>
+<script src="./assets/three.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  const DATA = window.__CAMPUS_DATA__;
+  const CAMPUS_NAME = { shahe:'沙河校区', qsh:'清水河校区' };
+  const CAMPUS_ORDER = { shahe:'48e26ma6qli', qsh:'f2629miOqyr' };
+  const FACE_FALLBACK = { d:0, b:1, l:2, r:3, u:4, f:5 };
+
+  const state = {
+    campus: 'shahe',
+    mode: 'pano',            // pano | walk
+    sceneId: 605970,
+    yaw: 0, pitch: 0,
+    walk: { x: 0, z: 0, yaw: 0, speed: 0, bob: 0, ready: false, bike: false, vel: 0, dirX: 0, dirZ: 0 },
+    clock: 8 * 60,
+    stamina: 100,
+    mood: '平静',
+    study: 0,               // 学分进度
+    tasks: [],              // 当前任务链
+    day: 1,
+    weather: 'sunny',          // sunny | rain
+    interior: { active: false, building: null, prefix: 'A', floor: 1, floors: 1, x: 0, z: 14, roomId: null, walls: [], savedYaw: 0, savedWalk: null },
+    keys: {},
+    dragging: false, lastX: 0, lastY: 0,
+    lastFrame: performance.now(), frames: 0, fpsTime: 0
+  };
+
+  const sceneEl = document.getElementById('scene');
+  const hotspotLayer = document.getElementById('hotspotLayer');
+  const placeName = document.getElementById('placeName');
+  const placeMode = document.getElementById('placeMode');
+  const toastEl = document.getElementById('toast');
+  const panel = document.getElementById('panel');
+  const panelBody = document.getElementById('panelBody');
+  const lifePlace = document.getElementById('lifePlace');
+  const lifeStamina = document.getElementById('lifeStamina');
+  const lifeMood = document.getElementById('lifeMood');
+  const lifeMove = document.getElementById('lifeMove');
+  const lifeFriends = document.getElementById('lifeFriends');
+  const lifeEnv = document.getElementById('lifeEnv');
+  const rainOverlay = document.getElementById('rainOverlay');
+  const nightOverlay = document.getElementById('nightOverlay');
+  const btnWeather = document.getElementById('btnWeather');
+  const clockEl = document.getElementById('clock');
+  const fpsEl = document.getElementById('fps');
+  const sceneCountEl = document.getElementById('sceneCount');
+  const minimap = document.getElementById('minimap');
+  const mapCtx = minimap.getContext('2d');
+
+  let renderer, camera, scene, mesh, material, textureLoader, hotspotEls = [], activeScene = null, transition = null, skyboxTex = null, panoSphere = null, panoTex = null, bikeRig = null;
+  const env = { fog: null, sunBase: { intensity: 1.7, color: 0xfff2dd }, hemiBase: 1.05, indoor: 0, phase: 'day', phaseKey: '' };
+  let interiorRoot = null, indoorHud = null;
+  const INTERIOR_PREFIX = { '第二教学楼':'B', '逸夫楼':'A', '信软大厦':'A', '通信楼':'C', '品学楼':'A', '基础教学楼B区':'B', '基础实验楼':'E', '立人楼':'C', '主楼':'A', '第四教学楼':'D', '微固楼':'C', '科研楼':'A', '经管楼':'A', '综合楼':'A' };
+  const RAIN_COUNT = 900;
+  let rainLines = null, rainDrops = [];
+  const walkWorld = { group: null, buildings: [], colliders: [], npcs: [], player: null, sun: null, ambient: null, roads: [], campus: null, data: null };
+  const WALK_WORLDS = {};   // campus -> built world objects
+  const cubeFaces = ['d','b','l','r','u','f'];
+  let missingTextures = 0, loadedTextures = 0;
+
+  function campusScenes(campus) { return DATA.campuses[campus].scenes; }
+  function findScene(campus, id) {
+    const arr = campusScenes(campus);
+    return arr.find(s => String(s.id) === String(id)) || arr[0];
+  }
+  function currentScene() { return findScene(state.campus, state.sceneId); }
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  }
+
+  function initThree() {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    sceneEl.appendChild(renderer.domElement);
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 300);
+    camera.position.set(0, 0, 0);
+    // sphere with material per face; six cube faces as a box sphere — simplest robust: use CubeTexture on a box seen from inside with BackSide
+    textureLoader = new THREE.TextureLoader();
+    // 注意：file:// 下设置 crossOrigin（即使空串）也会触发 CORS 检查，本地图片被浏览器拒绝 → 全景全黑
+    if (location.protocol !== 'file:') textureLoader.crossOrigin = 'anonymous';
+    else delete textureLoader.crossOrigin;
+    material = new THREE.MeshBasicMaterial({ color: 0x444444, side: THREE.BackSide });
+    mesh = new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), material);
+    mesh.rotation.y = 0;
+    scene.add(mesh);
+    // 球面全景：单张等距圆柱贴图
+    panoSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(18, 64, 40),
+      new THREE.MeshBasicMaterial({ side: THREE.BackSide })
+    );
+    panoSphere.visible = true;
+    scene.add(panoSphere);
+    scene.add(camera);
+    bikeRig = createBikeRig();
+    camera.add(bikeRig);
+    createRainLines();
+    interiorRoot = new THREE.Group();
+    interiorRoot.visible = false;
+    scene.add(interiorRoot);
+    indoorHud = document.createElement('div');
+    indoorHud.id = 'indoorHud';
+    indoorHud.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:11;display:none;background:rgba(14,18,28,.88);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 16px;font-size:13px;color:#e8ecf4;font-family:"Microsoft YaHei",sans-serif;user-select:none;';
+    document.body.appendChild(indoorHud);
+    renderer.domElement.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      console.warn('WebGL context lost');
+      if (typeof toast === 'function') toast('显卡上下文丢失，正在恢复…');
+    });
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      console.warn('WebGL context restored');
+      if (typeof toast === 'function') toast('画面已恢复');
+      if (typeof applyEnvironment === 'function') applyEnvironment(true);
+    });
+    window.addEventListener('resize', onResize);
+    bindInput();
+  }
+
+  function onResize() {
+    if (!renderer) return;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  // Build cube texture manually from six independent image URLs, assigning to a BoxGeometry material array
+  let cubeMaterials = null;
+  function loadCube(sceneObj, done) {
+    const urls = sceneObj.local || sceneObj.textures;
+    // proper cube-map skybox for panorama mode (CubeTextureLoader handles face orientation)
+    // Three.js CubeTextureLoader 顺序: +X, -X, +Y, -Y, +Z, -Z。
+    // 实测本套六面图 +Z 对应 f、-Z 对应 b；旧的 b/f 互换顺序会让等距圆柱拼接出现竖直割裂。
+    const order = [urls.r, urls.l, urls.u, urls.d, urls.f, urls.b];
+    new THREE.CubeTextureLoader().load(order, tex => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (skyboxTex && skyboxTex !== tex) skyboxTex.dispose();
+      skyboxTex = tex;
+      if (state.mode === 'walk') scene.background = tex;
+      done && done();
+    }, undefined, () => { console.warn('skybox load failed'); done && done(); });
+    let remaining = cubeFaces.length, failed = 0;
+    const mats = {};
+    cubeFaces.forEach(face => {
+      textureLoader.load(urls[face], tex => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.flipY = false;
+        mats[face] = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide });
+        remaining--;
+        if (remaining === 0) finishCube(mats, done);
+      }, undefined, () => {
+        failed++;
+        remaining--;
+        if (remaining === 0) finishCube(mats, done, failed);
+      });
+    });
+  }
+
+  function loadEquirect(sceneObj) {
+    const hdUrl = 'assets/_hd/equirect/' + sceneObj.campus + '/' + sceneObj.panoId + '.jpg';
+    const sdUrl = 'assets/pano/equirect/' + sceneObj.campus + '/' + sceneObj.panoId + '.jpg';
+    const key = sceneObj.campus + '/' + sceneObj.panoId;
+    if (sceneObj._equirectKey === key && panoTex) return;
+    sceneObj._equirectKey = key;
+    function applyTex(tex) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      const old = panoTex;
+      panoTex = tex;
+      if (state.mode === 'pano') scene.background = tex;
+      if (old) old.dispose();
+    }
+    textureLoader.load(hdUrl, applyTex, undefined, () => {
+      textureLoader.load(sdUrl, applyTex, undefined, () => { console.warn('equirect load failed', sdUrl); });
+    });
+  }
+
+  function finishCube(mats, done, failed) {
+    if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material = null; }
+    const matArr = ['d','b','l','r','u','f'].map((f, i) => mats[f] || materials_fallback());
+    mesh = new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), matArr);
+    // BoxGeometry groups order: +X, -X, +Y, -Y, +Z, -Z
+    // We need mapping: -X = l, +X = r, +Y = u, -Y = d, +Z = b, -Z = f ... adjust below in mapping array
+    mesh.visible = state.mode !== 'pano';
+    scene.add(mesh);
+    // rotation is controlled via camera look; cube faces map: assign in order [+X, -X, +Y, -Y, +Z, -Z]
+    mesh.material = [mats.r || materials_fallback(), mats.l || materials_fallback(), mats.u || materials_fallback(), mats.d || materials_fallback(), mats.b || materials_fallback(), mats.f || materials_fallback()];
+    cubeMaterials = mesh.material;
+    // Flip inside: BackSide means normals face inward, textures appear mirrored? compensate by flipping texture X by setting repeat.x=-1 for horizontal faces
+    cubeMaterials.forEach(m => { if (m.map) { m.map.wrapS = THREE.RepeatWrapping; } });
+    loadedTextures++;
+    if (failed) toast('部分全景贴图加载失败（' + failed + ' 面），已用其余面显示');
+    done && done();
+  }
+
+  function materials_fallback() {
+    if (!materials_fallback._m) materials_fallback._m = new THREE.MeshBasicMaterial({ color: 0x2a3345, side: THREE.BackSide });
+    return materials_fallback._m;
+  }
+
+  function enterScene(id, opts) {
+    const s = findScene(state.campus, id);
+    if (!s) return;
+    state.sceneId = s.id;
+    state.yaw = opts && opts.keepView ? state.yaw : ((s.view.hlookat || 0) * Math.PI / 180 + Math.PI);
+    state.pitch = opts && opts.keepView ? state.pitch : (s.view.vlookat || 0) * Math.PI / 180;
+    activeScene = s;
+    completeTask(t => t.type === 'visit' && t.scenes && t.scenes.includes(s.name));
+    placeName.textContent = s.name;
+    lifePlace.textContent = s.name;
+    sceneCountEl.textContent = s.links ? s.links.length : 0;
+    renderHotspots(s);
+    loadEquirect(s);
+    updatePanel();
+    drawMinimap();
+    try { history.replaceState(null, '', '#/scene/' + s.id); } catch(e) {}
+  }
+
+  function renderHotspots(s) {
+    hotspotLayer.innerHTML = '';
+    hotspotEls = [];
+    for (const link of (s.links || [])) {
+      const target = findScene(state.campus, link.targetId);
+      if (!target) continue;
+      const el = document.createElement('div');
+      el.className = 'hotspot';
+      el.innerHTML = '<div class="dot">→</div><div class="txt">' + target.name + '</div>';
+      el.addEventListener('click', ev => { ev.stopPropagation(); enterScene(target.id); });
+      hotspotLayer.appendChild(el);
+      hotspotEls.push({ el, link });
+    }
+    updateHotspotPositions();
+  }
+
+  function updateHotspotPositions() {
+    if (!camera || !hotspotEls.length) return;
+    if (state.mode !== 'pano') { for (const hs of hotspotEls) hs.el.style.display = 'none'; return; }
+    const w = window.innerWidth, h = window.innerHeight;
+    const v = new THREE.Vector3();
+    for (const hs of hotspotEls) {
+      // ath: azimuth in degrees (krpano hlookat coordinate: 0 = +Z? treat 0 as north, clockwise)
+      const az = (hs.link.ath || 0) * Math.PI / 180;
+      const el = (hs.link.atv || 0) * Math.PI / 180;
+      // krpano convention: lookat direction vector x=sin(az)*cos(el), y=sin(el), z=cos(az)*cos(el)
+      const x = Math.sin(az) * Math.cos(el) * 10;
+      const y = Math.sin(el) * 10;
+      const z = Math.cos(az) * Math.cos(el) * 10;
+      v.set(x, y, z).project(camera);
+      // visibility check: compare direction against camera forward
+      const camDir = new THREE.Vector3(); camera.getWorldDirection(camDir);
+      const dir = new THREE.Vector3(x, y, z).normalize();
+      const dot = camDir.dot(dir);
+      if (v.z > 1 || dot < 0.1) { hs.el.style.display = 'none'; continue; }
+      hs.el.style.display = '';
+      hs.el.style.left = ((v.x * 0.5 + 0.5) * w) + 'px';
+      hs.el.style.top = ((-v.y * 0.5 + 0.5) * h) + 'px';
+    }
+  }
+
+  function updateCamera() {
+    if (state.mode !== 'pano') return;
+    camera.position.set(0, 0, 0);
+    const s0 = currentScene(); const hf = Math.max(80, Math.min(120, (s0 && s0.view && s0.view.fov) || 100)); camera.fov = 2 * Math.atan(Math.tan(hf * Math.PI / 360) / camera.aspect) * 180 / Math.PI;
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = state.yaw;
+    camera.rotation.x = state.pitch;
+    camera.rotation.z = 0;
+    if (panoSphere) panoSphere.visible = false;
+    if (mesh) { mesh.visible = false; mesh.position.set(0, 0, 0); mesh.scale.set(1, 1, 1); }
+    scene.background = panoTex || null;
+    if (bikeRig) bikeRig.visible = false;
+  }
+
+  function bindInput() {
+    const canvas = renderer.domElement;
+    canvas.addEventListener('mousedown', e => { state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY; });
+    window.addEventListener('mouseup', () => { state.dragging = false; });
+    window.addEventListener('mousemove', e => {
+      if (!state.dragging) return;
+      const dx = e.clientX - state.lastX, dy = e.clientY - state.lastY;
+      state.lastX = e.clientX; state.lastY = e.clientY;
+      const sens = 0.0035;
+      state.yaw -= dx * sens;
+      state.pitch -= dy * sens;
+      clampPitch();
+    });
+    window.addEventListener('keydown', e => {
+      state.keys[e.key.toLowerCase()] = true;
+      if (e.repeat) return;
+      if (e.key === 'Escape') { const m = document.getElementById('modal'); if (m && m.classList.contains('show')) { m.classList.remove('show'); return; } }
+      if (e.key === 'Tab') { e.preventDefault(); togglePanel(); }
+      if (e.key.toLowerCase() === 'e') interact();
+      if (e.key.toLowerCase() === 'm') toggleMode();
+      if (e.key.toLowerCase() === 'j') toggleTasks();
+      if (e.key.toLowerCase() === 'b') toggleBike();
+      if (e.key.toLowerCase() === 'r') toggleWeather();
+      if (e.key.toLowerCase() === 'f') toggleInterior();
+      if (e.key.toLowerCase() === 'q') changeInteriorFloor(1);
+      if (e.key.toLowerCase() === 'z') changeInteriorFloor(-1);
+    });
+    window.addEventListener('keyup', e => { state.keys[e.key.toLowerCase()] = false; });
+    // 失焦时清空按键状态，避免窗口切走后「前进键一直按住」
+    const releaseKeys = () => {
+      for (const k of Object.keys(state.keys)) state.keys[k] = false;
+      state.dragging = false;
+    };
+    window.addEventListener('blur', releaseKeys);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) releaseKeys(); });
+    document.querySelectorAll('#campusSwitch button').forEach(b => b.addEventListener('click', () => switchCampus(b.dataset.campus)));
+    document.getElementById('btnPanel').addEventListener('click', togglePanel);
+    document.getElementById('btnToggleMode').addEventListener('click', toggleMode);
+    if (btnWeather) btnWeather.addEventListener('click', toggleWeather);
+    document.getElementById('modalClose').addEventListener('click', () => document.getElementById('modal').classList.remove('show'));
+    document.querySelectorAll('#groundNav button').forEach(b => {
+      const start = e => { e.preventDefault(); state.keys[b.dataset.key] = true; };
+      const end = e => { e.preventDefault(); state.keys[b.dataset.key] = false; };
+      b.addEventListener('pointerdown', start); b.addEventListener('pointerup', end); b.addEventListener('pointerleave', end);
+    });
+    window.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) { state.dragging = true; state.lastX = e.touches[0].clientX; state.lastY = e.touches[0].clientY; }
+    }, { passive: true });
+    window.addEventListener('touchmove', e => {
+      if (!state.dragging || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - state.lastX, dy = t.clientY - state.lastY;
+      state.lastX = t.clientX; state.lastY = t.clientY;
+      state.yaw -= dx * 0.0045; state.pitch -= dy * 0.0045; clampPitch();
+    }, { passive: true });
+    window.addEventListener('touchend', () => { state.dragging = false; });
+  }
+
+  function clampPitch() {
+    const lim = Math.PI / 2 - 0.05;
+    state.pitch = Math.max(-lim, Math.min(lim, state.pitch));
+  }
+
+  function switchCampus(campus) {
+    if (!DATA.campuses[campus]) return;
+    if (state.interior && state.interior.active) exitInterior();
+    if (state.mode === 'walk') {
+      if (walkWorld.group) walkWorld.group.visible = false;
+      document.body.classList.remove('walkMode');
+      document.getElementById('groundNav').style.display = 'none';
+      scene.background = panoTex || null;
+      if (mesh) mesh.visible = false;
+    }
+    state.campus = campus;
+    state.mode = 'pano';
+    state.walk.bike = false; state.walk.speed = 0;
+    if (bikeRig) bikeRig.visible = false;
+    document.body.classList.remove('walkMode');
+    document.getElementById('groundNav').style.display = 'none';
+    document.querySelectorAll('#campusSwitch button').forEach(b => b.classList.toggle('on', b.dataset.campus === campus));
+    const arr = campusScenes(campus);
+    // prefer a main entrance/main building-like scene
+    const pick = arr.find(s => /主楼/.test(s.name)) || arr.find(s => /图书馆/.test(s.name)) || arr[0];
+    scene.fog = null;
+    applyEnvironment(true);
+    enterScene(pick.id);
+    updatePanel();
+    toast('已切换到 ' + CAMPUS_NAME[campus]);
+  }
+
+  function walkWorldUrl(campus) {
+    return campus === 'qsh' ? './assets/walk/qsh/world.json' : './assets/walk/world.json';
+  }
+
+  function findWalkBuildingByName(name) {
+    const ids = ['shahe','qsh'];
+    for (const k of ids) {
+      const w = WALK_WORLDS[k];
+      if (w && w.colliders) {
+        const found = w.colliders.find(col => col.name === name);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  const STUDENT_SURNAMES = ['李','王','张','刘','陈','杨','赵','黄','周','吴','徐','孙','马','朱','胡','郭','何','林','罗','高'];
+  const STUDENT_LINES = [
+    '“第一教学楼刚下课，人好多。”',
+    '“你今天几节课？我下午还有高数。”',
+    '“图书馆靠窗的位置要早点去占。”',
+    '“清水河的银杏大道这个季节特别好看。”',
+    '“食堂二楼新开了个窗口，冒菜还不错。”',
+    '“晚上体育场跑步的人挺多，一起去？”',
+    '“刚在教务系统查到成绩，还行。”',
+    '“这周社团招新，你要不要去看看？”'
+  ];
+  // ---------- 门与道路寻路（NPC 进出楼） ----------
+  function segNearest(px, pz, r) {
+    const dx = r.x2 - r.x1, dz = r.z2 - r.z1;
+    const L2 = dx * dx + dz * dz || 1;
+    let t = ((px - r.x1) * dx + (pz - r.z1) * dz) / L2;
+    t = Math.max(0, Math.min(1, t));
+    const x = r.x1 + dx * t, z = r.z1 + dz * t;
+    return { t, x, z, d: Math.hypot(px - x, pz - z) };
+  }
+  function roadPath(world, ax, az, bx, bz) {
+    const roads = (world && world.roads) || [];
+    if (!roads.length) return [[ax, az], [bx, bz]];
+    let nearA = null, nearB = null;
+    roads.forEach((r, ri) => {
+      const a = segNearest(ax, az, r), b = segNearest(bx, bz, r);
+      if (!nearA || a.d < nearA.d) nearA = { ri, t: a.t, d: a.d };
+      if (!nearB || b.d < nearB.d) nearB = { ri, t: b.t, d: b.d };
+    });
+    const nodes = [];
+    const roadLists = roads.map(() => []);
+    function nodeAt(x, z) {
+      for (let i = 0; i < nodes.length; i++) if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 0.8) return nodes[i];
+      const nd = { x, z, adj: [] };
+      nodes.push(nd); return nd;
+    }
+    function addToRoad(ri, tt) {
+      const r = roads[ri];
+      const x = r.x1 + (r.x2 - r.x1) * tt, z = r.z1 + (r.z2 - r.z1) * tt;
+      const nd = nodeAt(x, z);
+      if (!roadLists[ri].some(e => e.n === nd)) roadLists[ri].push({ n: nd, t: tt });
+    }
+    roads.forEach((r, ri) => { addToRoad(ri, 0); addToRoad(ri, 1); });
+    roads.forEach((r, ri) => {
+      for (let rj = ri + 1; rj < roads.length; rj++) {
+        const s = roads[rj];
+        const rx = r.x2 - r.x1, rz = r.z2 - r.z1, sx = s.x2 - s.x1, sz = s.z2 - s.z1;
+        const den = rx * sz - rz * sx;
+        if (Math.abs(den) < 1e-6) continue;
+        const tt = ((s.x1 - r.x1) * sz - (s.z1 - r.z1) * sx) / den;
+        const uu = ((s.x1 - r.x1) * rz - (s.z1 - r.z1) * rx) / den;
+        if (tt < -0.01 || tt > 1.01 || uu < -0.01 || uu > 1.01) continue;
+        addToRoad(ri, Math.max(0, Math.min(1, tt)));
+        addToRoad(rj, Math.max(0, Math.min(1, uu)));
+      }
+    });
+    addToRoad(nearA.ri, nearA.t);
+    addToRoad(nearB.ri, nearB.t);
+    roadLists.forEach(list => {
+      list.sort((p1, q1) => p1.t - q1.t);
+      for (let i = 1; i < list.length; i++) {
+        const a = list[i - 1].n, b = list[i].n;
+        if (a === b) continue;
+        const w = Math.hypot(a.x - b.x, a.z - b.z);
+        a.adj.push({ to: b, w }); b.adj.push({ to: a, w });
+      }
+    });
+    const ra = roads[nearA.ri], rb = roads[nearB.ri];
+    const startNode = nodeAt(ra.x1 + (ra.x2 - ra.x1) * nearA.t, ra.z1 + (ra.z2 - ra.z1) * nearA.t);
+    const endNode = nodeAt(rb.x1 + (rb.x2 - rb.x1) * nearB.t, rb.z1 + (rb.z2 - rb.z1) * nearB.t);
+    const dist = new Map([[startNode, 0]]), prev = new Map();
+    const open = [startNode], seen = new Set();
+    while (open.length) {
+      open.sort((p1, q1) => dist.get(p1) - dist.get(q1));
+      const cur = open.shift();
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      if (cur === endNode) break;
+      for (const e of cur.adj) {
+        const nd = dist.get(cur) + e.w;
+        if (!dist.has(e.to) || nd < dist.get(e.to)) { dist.set(e.to, nd); prev.set(e.to, cur); open.push(e.to); }
+      }
+    }
+    const pts = [[ax, az]];
+    if (dist.has(endNode)) {
+      const seq = [];
+      let cur = endNode;
+      while (cur) { seq.push([cur.x, cur.z]); cur = prev.get(cur); }
+      seq.reverse();
+      for (const p of seq) pts.push(p);
+    }
+    pts.push([bx, bz]);
+    return pts;
+  }
+  // 通勤学生一天的时间线：夜里在宿舍，课前赶去教学楼，课上在楼内，午休去食堂，下课后吃饭/自习再回宿舍
+  function buildCommuterPlan(campus, buildings, i, doors) {
+    if (!doors) return null;
+    const names = list => (buildings || []).filter(b => list.includes(b.interact) && doors[b.name]).map(b => b.name);
+    const dorms = names(['dorm']), canteens = names(['canteen']), libraries = names(['library']);
+    const home = dorms.length ? dorms[i % dorms.length] : (canteens.length ? canteens[i % canteens.length] : null);
+    if (!home) return null;
+    const eat = canteens.length ? canteens[i % canteens.length] : home;
+    const study = libraries.length ? libraries[i % libraries.length] : eat;
+    const sched = scheduleOf(campus).filter(s => doors[s.building]);
+    if (!sched.length) return null;
+    const plan = [];
+    // 每个学生出发时间错开几分钟，避免同一条路上完全重叠
+    const jitter = ((i * 7) % 15) - 7;
+    const push = (tt, kind, b) => {
+      if (!doors[b]) return;
+      const j = kind === 'goto' ? jitter : 0;
+      plan.push({ t: Math.max(0, Math.min(1439, Math.round(tt + j))), kind, b });
+    };
+    push(0, 'inside', home);
+    sched.forEach((s, idx) => {
+      if (idx === 0) {
+        push(s.from - 45, 'goto', s.building);
+      } else {
+        const prev = sched[idx - 1];
+        const gap = s.from - prev.to;
+        if (gap > 80) {
+          // 午休：先去食堂吃饭，再赶去下一节课
+          push(prev.to + 2, 'goto', eat);
+          push(Math.min(s.from - 48, prev.to + 20), 'inside', eat);
+          push(s.from - 45, 'goto', s.building);
+        } else {
+          push(prev.to + 2, 'goto', s.building);
+        }
+      }
+      push(s.from, 'inside', s.building);
+    });
+    const last = sched[sched.length - 1];
+    push(last.to + 2, 'goto', eat);
+    push(last.to + 30, 'inside', eat);
+    push(19 * 60, 'goto', study);
+    push(19 * 60 + 15, 'inside', study);
+    push(21 * 60 + 30, 'goto', home);
+    push(21 * 60 + 50, 'inside', home);
+    // 排序并去掉相邻重复状态（同类型且同楼）
+    plan.sort((a, b) => a.t - b.t);
+    const clean = [];
+    for (const leg of plan) {
+      const prev = clean[clean.length - 1];
+      if (prev && prev.kind === leg.kind && prev.b === leg.b) continue;
+      clean.push(leg);
+    }
+    return clean;
+  }
+
+  // ---------- 机动车路网寻路 ----------
+  function buildRoadGraph(world) {
+    const roads = (world && world.roads) || [];
+    const nodes = [];
+    function nodeAt(x, z) {
+      for (let i = 0; i < nodes.length; i++) if (Math.hypot(nodes[i].x - x, nodes[i].z - z) < 1.2) return nodes[i];
+      const nd = { idx: nodes.length, x, z, adj: [] };
+      nodes.push(nd); return nd;
+    }
+    function link(a, b) {
+      if (a === b) return;
+      const w = Math.hypot(a.x - b.x, a.z - b.z);
+      if (!a.adj.some(e => e.to === b)) { a.adj.push({ to: b, w }); b.adj.push({ to: a, w }); }
+    }
+    const perRoad = roads.map(() => []);
+    roads.forEach((r, ri) => {
+      perRoad[ri].push({ t: 0, n: nodeAt(r.x1, r.z1) });
+      perRoad[ri].push({ t: 1, n: nodeAt(r.x2, r.z2) });
+    });
+    for (let i = 0; i < roads.length; i++) {
+      for (let j = i + 1; j < roads.length; j++) {
+        const r = roads[i], s = roads[j];
+        const rx = r.x2 - r.x1, rz = r.z2 - r.z1, sx = s.x2 - s.x1, sz = s.z2 - s.z1;
+        const den = rx * sz - rz * sx;
+        if (Math.abs(den) < 1e-6) continue;
+        const tt = ((s.x1 - r.x1) * sz - (s.z1 - r.z1) * sx) / den;
+        const uu = ((s.x1 - r.x1) * rz - (s.z1 - r.z1) * rx) / den;
+        if (tt < 0 || tt > 1 || uu < 0 || uu > 1) continue;
+        const px = r.x1 + rx * tt, pz = r.z1 + rz * tt;
+        const nd = nodeAt(px, pz);
+        perRoad[i].push({ t: tt, n: nd });
+        perRoad[j].push({ t: uu, n: nd });
+      }
+    }
+    roads.forEach((r, ri) => {
+      perRoad[ri].sort((a, b) => a.t - b.t);
+      for (let k = 1; k < perRoad[ri].length; k++) link(perRoad[ri][k - 1].n, perRoad[ri][k].n);
+    });
+    nodes.sort((a, b) => a.idx - b.idx);
+    return nodes;
+  }
+  function findCycle(graph, start) {
+    // DFS 找一条经过多个路口的闭合回路（优先找最长环）
+    let best = null;
+    const stack = [start], onPath = new Set([start]), path = [start];
+    function dfs(node, depth) {
+      if (depth > 24) return;
+      for (const e of node.adj) {
+        const nx = e.to;
+        if (nx === start && path.length >= 3) {
+          if (!best || path.length > best.length) best = path.slice();
+          continue;
+        }
+        if (onPath.has(nx)) continue;
+        onPath.add(nx); path.push(nx);
+        dfs(nx, depth + 1);
+        path.pop(); onPath.delete(nx);
+      }
+    }
+    dfs(start, 0);
+    return best;
+  }
+  function longestPath(graph, start) {
+    // 找到离 start 最远的点，再找一次最远点（树上两次 DFS 求直径），并保留转角信息
+    function farthest(from) {
+      let best = { node: from, dist: 0, path: [from] };
+      const seen = new Set([from]);
+      (function dfs(node, path, acc) {
+        if (acc > best.dist) best = { node, dist: acc, path: path.slice() };
+        for (const e of node.adj) {
+          if (seen.has(e.to)) continue;
+          seen.add(e.to); path.push(e.to);
+          dfs(e.to, path, acc + e.w);
+          path.pop(); seen.delete(e.to);
+        }
+      })(from, [from], 0);
+      return best;
+    }
+    const a = farthest(start);
+    const b = farthest(a.node);
+    return b.path;
+  }
+  function pickVehicleRoute(graph, idx) {
+    if (!graph || !graph.length) return null;
+    const junction = graph.find(n => n.adj.length >= 3) || graph.find(n => n.adj.length >= 2) || graph[0];
+    let pts, loop = true;
+    let cycle = findCycle(graph, junction);
+    if (!cycle) {
+      // 无环：取加权直径路径；三辆车分别从不同端点出发并在端点折返
+      const leaves = graph.filter(n => n.adj.length === 1);
+      const start = leaves[idx % Math.max(1, leaves.length)] || graph.find(n => n.adj.length === 2) || graph[0];
+      const path = longestPath(graph, start);
+      pts = path.map(n => [n.x, n.z]);
+      if (pts.length < 2) return null;
+      loop = false;
+    } else {
+      pts = cycle.map(n => [n.x, n.z]);
+      const shift = (idx * 2) % pts.length;
+      pts = pts.slice(shift).concat(pts.slice(0, shift));
+      pts.push(pts[0].slice());
+    }
+    const segs = [];
+    let total = 0;
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 0.01) continue;
+      segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], len, start: total });
+      total += len;
+    }
+    if (!segs.length) return null;
+    return { pts, segs, total, loop };
+  }
+  function vehiclePose(route, along, travelDir, lane) {
+    const segs = route.segs;
+    const td = travelDir === undefined ? 1 : travelDir;
+    const ln = lane === undefined ? 0 : lane;
+    let d = along;
+    if (route.loop) { d = ((d % route.total) + route.total) % route.total; }
+    else { d = Math.max(0, Math.min(route.total, d)); }
+    let seg = segs[segs.length - 1];
+    for (const s of segs) { if (d <= s.start + s.len) { seg = s; break; } }
+    const f = seg.len > 1e-6 ? Math.max(0, Math.min(1, (d - seg.start) / seg.len)) : 0;
+    const sx = (seg.bx - seg.ax) / seg.len * td, sz = (seg.bz - seg.az) / seg.len * td;
+    const rx = sz, rz = -sx;   // 行进方向右侧
+    const x = seg.ax + (seg.bx - seg.ax) * f + rx * ln;
+    const z = seg.az + (seg.bz - seg.az) * f + rz * ln;
+    const yaw = Math.atan2(sx, -sz);
+    return { x, z, yaw, seg, f, fx: sx, fz: sz };
+  }
+  // 判断车辆在下一个路口的行为（直行/左转/右转）；右转保持最右侧
+  function vehicleManeuver(route, u) {
+    const segs = route.segs;
+    if (!segs || !segs.length) return 'straight';
+    const td = u.dir || 1;
+    let idx = segs.findIndex(s => u.along >= s.start && u.along <= s.start + s.len);
+    if (idx < 0) idx = td > 0 ? segs.length - 1 : 0;
+    const cur = segs[idx];
+    const distToEnd = td > 0 ? (cur.start + cur.len - u.along) : (u.along - cur.start);
+    if (distToEnd > 16 || distToEnd < 0) return 'straight';
+    let nextSeg;
+    if (route.loop) nextSeg = segs[(idx + td + segs.length) % segs.length];
+    else { const ni = idx + td; if (ni < 0 || ni >= segs.length) return 'straight'; nextSeg = segs[ni]; }
+    const a1x = (cur.bx - cur.ax) / cur.len * td, a1z = (cur.bz - cur.az) / cur.len * td;
+    const a2x = (nextSeg.bx - nextSeg.ax) / nextSeg.len * td, a2z = (nextSeg.bz - nextSeg.az) / nextSeg.len * td;
+    const cross = a1x * a2z - a1z * a2x;
+    if (Math.abs(cross) < 0.2) return 'straight';
+    return cross > 0 ? 'left' : 'right';
+  }
+    function remainingRoute(route, along, dir) {
+    if (route.loop) return route.total;
+    return dir > 0 ? route.total - along : along;
+  }
+
+  // ---------- 红绿灯与斑马线 ----------
+  // 信号周期（校园分钟，44 分钟一轮）：
+  // 0..12 南北直行绿 → 12..16 南北左转绿 → 16..19 南北黄 → 19..22 全红/行人绿
+  // 22..34 东西直行绿 → 34..38 东西左转绿 → 38..41 东西黄 → 41..44 全红/行人绿
+  const TRAFFIC_CYCLE = 44;
+  const PHASE_STRAIGHT = 12, PHASE_LEFT = 4, PHASE_YELLOW = 3, PHASE_ALL_RED = 3;
+  const PHASE_EW_START = PHASE_STRAIGHT + PHASE_LEFT + PHASE_YELLOW + PHASE_ALL_RED; // 22
+  const PED_PHASE_START = PHASE_EW_START + PHASE_STRAIGHT + PHASE_LEFT + PHASE_YELLOW; // 41
+  const TURN_LABEL = { straight: '直行', left: '左转', right: '右转' };
+  function trafficPhase(light, axis, maneuver) {
+    const off = light ? light.offset || 0 : 0;
+    const m = ((state.clock + off) % TRAFFIC_CYCLE + TRAFFIC_CYCLE) % TRAFFIC_CYCLE;
+    if (axis === 'ped') {
+      const nsAllRedStart = PHASE_STRAIGHT + PHASE_LEFT + PHASE_YELLOW; // 19
+      const ewAllRedStart = PED_PHASE_START; // 41
+      return ((m >= nsAllRedStart && m < PHASE_EW_START) || (m >= ewAllRedStart && m < TRAFFIC_CYCLE)) ? 'green' : 'red';
+    }
+    const isNS = axis !== 'ew';
+    const base = isNS ? 0 : PHASE_EW_START;
+    const local = ((m - base) % TRAFFIC_CYCLE + TRAFFIC_CYCLE) % TRAFFIC_CYCLE;
+    const move = maneuver || 'straight';
+    if (local < PHASE_STRAIGHT) return move === 'left' ? 'red' : 'green';
+    if (local < PHASE_STRAIGHT + PHASE_LEFT) return move === 'left' ? 'green' : 'red';
+    if (local < PHASE_STRAIGHT + PHASE_LEFT + PHASE_YELLOW) return 'yellow';
+    return 'red';
+  }
+  function makePedSprite(color, walking) {
+    const cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 64;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = 'rgba(12,16,22,0.9)';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    // 小人：头 + 躯干 + 四肢
+    ctx.beginPath(); ctx.arc(32, 15, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(32, 22); ctx.lineTo(32, 42); ctx.stroke();
+    if (walking) {
+      ctx.beginPath(); ctx.moveTo(32, 28); ctx.lineTo(20, 36); ctx.moveTo(32, 28); ctx.lineTo(44, 34); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(32, 42); ctx.lineTo(22, 56); ctx.moveTo(32, 42); ctx.lineTo(42, 56); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(32, 28); ctx.lineTo(21, 40); ctx.moveTo(32, 28); ctx.lineTo(43, 40); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(32, 42); ctx.lineTo(26, 57); ctx.moveTo(32, 42); ctx.lineTo(38, 57); ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+    spr.scale.set(0.85, 0.85, 1);
+    return spr;
+  }
+  function createTrafficLights(graph, group) {
+    const lights = [];
+    if (!graph || !graph.length) return { lights, group };
+    const junctions = graph.filter(n => n.adj.length >= 3);
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x3a3f47 });
+    const stripeMat = new THREE.MeshLambertMaterial({ color: 0xe8e8e8 });
+    const lampGeo = new THREE.SphereGeometry(0.19, 10, 8);
+    function buildHead(px, pz) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 4.6, 8), poleMat);
+      pole.position.set(px, 2.3, -pz); group.add(pole);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 2.0, 0.42), new THREE.MeshLambertMaterial({ color: 0x1c2026 }));
+      box.position.set(px, 4.35, -pz); group.add(box);
+      const mats = {
+        red: new THREE.MeshBasicMaterial({ color: 0x3a1512 }),
+        yellow: new THREE.MeshBasicMaterial({ color: 0x3a3212 }),
+        green: new THREE.MeshBasicMaterial({ color: 0x123a1c }),
+        arrow: new THREE.MeshBasicMaterial({ color: 0x123a1c })
+      };
+      const ys = { red: 4.92, yellow: 4.5, green: 4.08 };
+      for (const k of ['red', 'yellow', 'green']) {
+        const lamp = new THREE.Mesh(lampGeo, mats[k]);
+        lamp.position.set(px, ys[k], -pz + 0.24);
+        group.add(lamp);
+      }
+      // 左转箭头灯：在绿灯左侧放一个小箭头（圆锥侧放）
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.36, 4), mats.arrow);
+      arrow.rotation.z = Math.PI / 2;
+      arrow.position.set(px - 0.22, 3.62, -pz + 0.24);
+      group.add(arrow);
+      return mats;
+    }
+    function buildPedSignal(cx, cz, vertical) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.6, 6), poleMat);
+      pole.position.set(cx + (vertical ? 0 : 2.2), 1.3, -(cz + (vertical ? 2.2 : 0)));
+      group.add(pole);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.9, 0.16), new THREE.MeshLambertMaterial({ color: 0x161a20 }));
+      box.position.set(cx + (vertical ? 0 : 2.2), 2.65, -(cz + (vertical ? 2.2 : 0)));
+      group.add(box);
+      const red = makePedSprite('#ff4a3d', false);
+      const green = makePedSprite('#3ce06a', true);
+      red.position.set(cx + (vertical ? 0 : 2.2) - 0.02, 2.86, -(cz + (vertical ? 2.2 : 0)) - 0.12);
+      green.position.set(cx + (vertical ? 0 : 2.2) - 0.02, 2.44, -(cz + (vertical ? 2.2 : 0)) - 0.12);
+      group.add(red); group.add(green);
+      return { red, green };
+    }
+    let idx = 0;
+    for (const node of junctions) {
+      const ewPos = { x: node.x + 5.2, z: node.z + 5.2 };
+      const nsPos = { x: node.x - 5.2, z: node.z - 5.2 };
+      const heads = { ew: buildHead(ewPos.x, ewPos.z), ns: buildHead(nsPos.x, nsPos.z) };
+      for (let s = -2; s <= 2; s++) {
+        const stripeA = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.55), stripeMat);
+        stripeA.rotation.x = -Math.PI / 2;
+        stripeA.position.set(node.x + s * 0.9, 0.045, -(node.z - 6.5));
+        group.add(stripeA);
+        const stripeB = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 3.6), stripeMat);
+        stripeB.rotation.x = -Math.PI / 2;
+        stripeB.position.set(node.x - 6.5, 0.045, -(node.z + s * 0.9));
+        group.add(stripeB);
+      }
+      const crossings = [
+        { x: node.x, z: node.z - 6.5, axis: 'ns' },
+        { x: node.x - 6.5, z: node.z, axis: 'ew' }
+      ];
+      const pedSignals = [
+        buildPedSignal(node.x + 4.0, node.z - 6.5, false),
+        buildPedSignal(node.x - 6.5, node.z + 4.0, true)
+      ];
+      const offset = idx * 9;
+      lights.push({
+        node, jx: node.x, jz: node.z,
+        x: node.x, z: node.z - 6.5, lx: ewPos.x, lz: ewPos.z, offset,
+        heads, mats: heads.ew, crossings, pedSignals
+      });
+      idx++;
+    }
+    updateTrafficLightVisuals(lights);
+    return { lights, group };
+  }
+  function updateTrafficLightVisuals(lights) {
+    const list = lights || (walkWorld.traffic && walkWorld.traffic.lights) || [];
+    for (const light of list) {
+      for (const axis of ['ns', 'ew']) {
+        const mats = light.heads && light.heads[axis];
+        if (!mats) continue;
+        const straight = trafficPhase(light, axis, 'straight');
+        const left = trafficPhase(light, axis, 'left');
+        const redOn = straight === 'red' && left === 'red';
+        const yellowOn = straight === 'yellow' || left === 'yellow';
+        const greenOn = straight === 'green';
+        const arrowOn = left === 'green';
+        const arrowYellow = left === 'yellow';
+        mats.red.color.setHex(redOn ? 0xff3b2e : 0x3a1512);
+        mats.yellow.color.setHex(yellowOn ? 0xffd23b : 0x3a3212);
+        mats.green.color.setHex(greenOn ? 0x38e06a : 0x123a1c);
+        mats.arrow.color.setHex(arrowOn ? 0x38e06a : (arrowYellow ? 0xffd23b : 0x123a1c));
+      }
+      const ped = trafficPhase(light, 'ped');
+      for (const sig of (light.pedSignals || [])) {
+        sig.red.visible = ped !== 'green';
+        sig.green.visible = ped === 'green';
+      }
+    }
+  }
+  function updateTrafficLights() {
+    const list = (walkWorld.traffic && walkWorld.traffic.lights) || [];
+    if (list.length) updateTrafficLightVisuals(list);
+  }
+
+  // ---------- 低模机动车 ----------
+  function createVehicleModel(type, color, seed) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshLambertMaterial({ color });
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x1f2329 });
+    const glassMat = new THREE.MeshLambertMaterial({ color: 0x9fc4e0 });
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x181a1e });
+    const wheels = [];
+    // 底盘尺寸按车型
+    const dims = type === 'sightseeing' ? { w: 1.9, h: 2.6, l: 4.6 } : type === 'van' ? { w: 1.8, h: 2.2, l: 4.0 } : { w: 1.7, h: 1.45, l: 4.2 };
+    const { w, h, l } = dims;
+    // 车身
+    if (type === 'sightseeing') {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.55, l), bodyMat); base.position.y = 0.85; g.add(base);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.35, l + 0.2), new THREE.MeshLambertMaterial({ color: 0xf2efe6 })); top.position.y = 2.55; g.add(top);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-l / 2 + 0.5, l / 2 - 0.5]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 6), darkMat);
+          post.position.set(sx * (w / 2 - 0.08), 1.7, sz); g.add(post);
+        }
+      }
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.7, l - 0.4), glassMat); glass.position.y = 1.9; g.add(glass);
+    } else if (type === 'van') {
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(w, h, l * 0.72), bodyMat); cab.position.set(0, h / 2 + 0.22, -l * 0.12); g.add(cab);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, h * 0.62, l * 0.26), bodyMat); nose.position.set(0, h * 0.62 / 2 + 0.22, l * 0.34); g.add(nose);
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(w - 0.34, h * 0.34, 0.08), glassMat); wind.position.set(0, h * 0.78, l * 0.2); g.add(wind);
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(w - 0.28, h * 0.34, l * 0.5), glassMat); sideWin.position.set(0, h * 0.78, -l * 0.14); g.add(sideWin);
+    } else {
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.42, l * 0.42), bodyMat); hood.position.set(0, h * 0.42 / 2 + 0.28, l * 0.28); g.add(hood);
+      const trunk = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.42, l * 0.26), bodyMat); trunk.position.set(0, h * 0.42 / 2 + 0.28, -l * 0.35); g.add(trunk);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, h * 0.5, l * 0.46), bodyMat); cabin.position.set(0, h * 0.62 + 0.24, -l * 0.02); g.add(cabin);
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(w - 0.34, h * 0.32, 0.06), glassMat); wind.position.set(0, h * 0.68 + 0.24, l * 0.19); g.add(wind);
+      const rear = new THREE.Mesh(new THREE.BoxGeometry(w - 0.34, h * 0.3, 0.06), glassMat); rear.position.set(0, h * 0.68 + 0.24, -l * 0.24); g.add(rear);
+    }
+    // 轮子
+    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-l * 0.3, l * 0.3]) {
+        const wm = new THREE.Mesh(wheelGeo, wheelMat);
+        wm.rotation.z = Math.PI / 2;
+        wm.position.set(sx * (w / 2 - 0.05), 0.34, sz);
+        g.add(wm);
+        wheels.push(wm);
+      }
+    }
+    // 大灯/尾灯（夜间或雨天自动点亮）
+    const headMat = new THREE.MeshBasicMaterial({ color: 0x5a5440 });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0x5a1a14 });
+    const headBeams = [];
+    for (const sx of [-0.6, 0.6]) {
+      const hd = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.06), headMat); hd.position.set(sx, 0.78, l / 2 + 0.01); g.add(hd);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.06), tailMat); tl.position.set(sx, 0.78, -l / 2 - 0.01); g.add(tl);
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(0.5, 6, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }));
+      beam.rotation.x = Math.PI / 2;
+      beam.position.set(sx, 0.72, l / 2 + 3.1);
+      g.add(beam);
+      headBeams.push(beam);
+    }
+    g.userData = { wheels, headMat, tailMat, headBeams };
+    return g;
+  }
+
+  function createStudentModel(i, opts) {
+    const kind = opts.kind;
+    const shirtMat = new THREE.MeshLambertMaterial({ color: [0x3f6cb0, 0x8c4a4a, 0x4f8a5b, 0x777777, 0xb08a3f, 0x6b5ca5, 0x2f7f8f][i % 7] });
+    const skin = new THREE.MeshLambertMaterial({ color: 0xd8a67e });
+    const pants = new THREE.MeshLambertMaterial({ color: 0x2a3140 });
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x23272e });
+    const g = new THREE.Group();
+    if (kind === 'bike') {
+      const frameMat = new THREE.MeshLambertMaterial({ color: i % 2 ? 0xb84a3a : 0x3a6ea5 });
+      for (const wz of [-0.42, 0.42]) {
+        const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.035, 8, 16), darkMat);
+        wheel.position.set(0, 0.36, wz);
+        wheel.rotation.y = Math.PI / 2;
+        g.add(wheel);
+      }
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 8), frameMat);
+      bar.rotation.x = Math.PI / 2.6;
+      bar.position.set(0, 0.55, -0.05);
+      g.add(bar);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.24), darkMat);
+      seat.position.set(0, 0.76, -0.34);
+      g.add(seat);
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.6, 4, 8), shirtMat);
+      torso.position.set(0, 1.12, -0.16);
+      torso.rotation.x = 0.35;
+      g.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), skin);
+      head.position.set(0, 1.62, -0.34);
+      g.add(head);
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.16), new THREE.MeshLambertMaterial({ color: 0x2f3a4a }));
+      pack.position.set(0, 1.18, 0.06);
+      g.add(pack);
+      g.userData = { kind, wheels: [], legs: null, arms: null };
+      return g;
+    }
+    // 步行/站立学生：胶囊躯干 + 头 + 头发 + 髋/肩关节驱动的四肢
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.62, 4, 8), shirtMat);
+    torso.position.y = 1.08;
+    g.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), skin);
+    head.position.y = 1.72;
+    g.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.215, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshLambertMaterial({ color: 0x1d1f24 }));
+    hair.position.y = 1.74;
+    g.add(hair);
+    const legs = [], arms = [];
+    for (const sx of [-1, 1]) {
+      const legPivot = new THREE.Group();
+      legPivot.position.set(sx * 0.12, 0.76, 0);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.46, 4, 6), pants);
+      leg.position.y = -0.34;
+      legPivot.add(leg);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.24), new THREE.MeshLambertMaterial({ color: 0xe8e8e8 }));
+      shoe.position.set(0, -0.68, 0.04);
+      legPivot.add(shoe);
+      g.add(legPivot);
+      legs.push(legPivot);
+      const armPivot = new THREE.Group();
+      armPivot.position.set(sx * 0.3, 1.32, 0);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.42, 4, 6), shirtMat);
+      arm.position.y = -0.24;
+      armPivot.add(arm);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), skin);
+      hand.position.y = -0.49;
+      armPivot.add(hand);
+      g.add(armPivot);
+      arms.push(armPivot);
+    }
+    if (opts.backpack) {
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.18), new THREE.MeshLambertMaterial({ color: [0x394b5e, 0x5a4636, 0x445544][i % 3] }));
+      pack.position.set(0, 1.12, 0.2);
+      g.add(pack);
+    }
+    g.userData = { kind, wheels: [], legs, arms };
+    return g;
+  }
+
+  async function ensureWalkWorld(campusKey) {
+    const key = campusKey || state.campus;
+    if (WALK_WORLDS[key] && WALK_WORLDS[key].group) return WALK_WORLDS[key];
+    let world = null;
+    const embedded = window.__WALK_WORLDS_DATA__ && window.__WALK_WORLDS_DATA__[key];
+    if (embedded) {
+      world = embedded;
+    } else {
+      const res = await fetch(walkWorldUrl(key));
+      world = await res.json();
+    }
+    const group = new THREE.Group();
+    const loader = new THREE.TextureLoader();
+    if (location.protocol === 'file:') delete loader.crossOrigin;
+    // 地面：用落点场景的真实全景地面贴图平铺
+    const groundUrl = world.ground || './assets/walk/465222_ground.jpg';
+    const groundTex = loader.load(groundUrl);
+    groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+    const groundSize = key === 'qsh' ? [3400, 3200] : [640, 540];
+    groundTex.repeat.set(groundSize[0] / 26, groundSize[1] / 26);
+    groundTex.colorSpace = THREE.SRGBColorSpace;
+    groundTex.anisotropy = 8;
+    const groundMat = new THREE.MeshLambertMaterial({ map: groundTex, color: key === 'qsh' ? 0xd6d2c8 : 0xcfcac0 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundSize[0], groundSize[1], 1, 1), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    if (key === 'qsh') ground.position.z = 0;   // qsh world axis origin at (0,0) of geo coords
+    group.add(ground);
+    const built = {
+      group, buildings: [], colliders: [], npcs: [], roads: world.roads || [], data: world,
+      campus: key, baseOffsetX: key === 'qsh' ? 0 : 0, baseOffsetZ: key === 'qsh' ? 0 : 0,
+      floorHeight: 3.6, groundMat, doors: {}, vehicles: [], traffic: null, facadeMats: []
+    };
+    WALK_WORLDS[key] = built;
+
+    // 道路：深色沥青带
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x3b3e44 });
+    built.roadMat = roadMat;
+    built.puddles = [];
+    const puddleGeo = new THREE.CircleGeometry(1, 14);
+    const puddleBase = new THREE.Color(0x93a8bc);
+    for (const r of (world.roads || [])) {
+      const len = Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
+      const ang = Math.atan2(r.z2 - r.z1, r.x2 - r.x1);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(len, r.width || 8), roadMat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.rotation.z = -ang;
+      strip.position.set((r.x1 + r.x2) / 2, 0.02, -(r.z1 + r.z2) / 2);
+      group.add(strip);
+      // 路面积水：沿每条路取 3 个点，避开建筑体块
+      for (let k = 0; k < 3; k++) {
+        const tt = 0.18 + k * 0.32 + ((r.x1 * 7 + k * 13) % 10) * 0.01;
+        const px = r.x1 + (r.x2 - r.x1) * tt + ((k % 2) ? 1.4 : -1.2);
+        const pz = r.z1 + (r.z2 - r.z1) * tt;
+        let blocked = false;
+        for (const col of built.colliders) {
+          if (Math.abs(px - col.x) < col.hw + 1.5 && Math.abs(pz - col.z) < col.hd + 1.5) { blocked = true; break; }
+        }
+        if (blocked) continue;
+        const mat = new THREE.MeshBasicMaterial({ color: puddleBase.clone(), transparent: true, opacity: 0, depthWrite: false });
+        const mesh = new THREE.Mesh(puddleGeo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(px, 0.035, -pz);
+        mesh.scale.set((r.width || 8) * 0.22 + 1.2, ((r.width || 8) * 0.16 + 0.9) * (1 + (k % 2) * 0.4), 1);
+        mesh.renderOrder = 1;
+        group.add(mesh);
+        built.puddles.push(mesh);
+      }
+    }
+
+    // 建筑：程序化立面（墙面 + 成排窗户 + 底层基座），不再把整张全景切片反复平铺
+    {
+      const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+      const rngFor = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+      const tint = (hex, k) => { const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString(); };
+      const palettes = {
+        qsh: {
+          main: ['#cfc8b8', '#8f7a63', '#3d5870'], library: ['#d8d1c1', '#96785c', '#395a75'],
+          pinxue: ['#d6d3cc', '#8c7a68', '#35516b'], jichu: ['#b9a78f', '#7d6752', '#2f4a60'],
+          liren: ['#d7d5cf', '#8b7f70', '#3a566e'], keyan: ['#d3d2cd', '#887c6b', '#33506a'],
+          shiyan: ['#dddcd6', '#8a8d8c', '#3c5a70'], jingguan: ['#d4d1c8', '#7d6d5c', '#35536e'],
+          huichang: ['#e2dccd', '#9b7f60', '#3b5670'], huodong: ['#e0d8c6', '#a18663', '#355b7c'],
+          zonghelou: ['#cfcbc2', '#8c7c69', '#34536b'], sixue: ['#e0d2b4', '#a2855f', '#3a5870'],
+          chunhui: ['#d9c4b0', '#9a7a60', '#35516b'], yinxa: ['#e6d8b8', '#a38660', '#365570'],
+          gym: ['#c8d1da', '#7c8a99', '#33506a'], xunlian: ['#c9d0d6', '#7e8994', '#33506a'],
+          yuhisng: ['#d5d3cb', '#8d7f6d', '#35526b'], cichan: ['#d7cec0', '#8d7b66', '#35526b'],
+          gongxun: ['#d6d5ce', '#8b8173', '#35526b']
+        },
+        shahe: {
+          main: ['#cfc6b4', '#8f7a62', '#3c5870'], library: ['#d6cfbe', '#9a7d5f', '#385973'],
+          canteen1: ['#e2d4b0', '#a08458', '#3b5a6e'], canteen2: ['#e0d3b5', '#9c815b', '#3b5a6e'],
+          dorm12: ['#d4cdc0', '#8d7d6b', '#36526a'], teach2: ['#d2c2ad', '#8d7359', '#355168'],
+          yifu: ['#d4cec0', '#8d7a63', '#36536c'], xinruan: ['#d0c9bb', '#8a7a66', '#37536b'],
+          weigu: ['#cfc9bb', '#8c7d69', '#36536a'], keyan: ['#d1cab9', '#8f7d64', '#36536a'],
+          tongxin: ['#cdc7ba', '#887a68', '#36536a'], teach4: ['#d0cbc0', '#8c7d69', '#36536a']
+        }
+      };
+      function makeFacadeTextures(b, worldKey) {
+        const floors = Math.max(1, Math.round(b.h / 3.6));
+        const W = 1024, FH = 96, H = floors * FH;
+        const pal = (palettes[worldKey] && palettes[worldKey][b.id]) || ['#d2cdc2', '#8d7d68', '#36526a'];
+        const seed = hashStr(b.id + '|' + worldKey);
+        const rnd = rngFor(seed);
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const ctx = cv.getContext('2d');
+        const ev = document.createElement('canvas'); ev.width = W; ev.height = H;
+        const ectx = ev.getContext('2d');
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, W, H);
+        // 墙面底色 + 轻微竖向色差
+        ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, W, H);
+        for (let i = 0; i < 26; i++) {
+          const x = rnd() * W, w = 8 + rnd() * 40;
+          ctx.fillStyle = 'rgba(0,0,0,' + (0.015 + rnd() * 0.03) + ')';
+          ctx.fillRect(x, 0, w, H);
+        }
+        // 顶部女儿墙压顶
+        ctx.fillStyle = tint(pal[0], 0.86); ctx.fillRect(0, 0, W, 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(0, 10, W, 3);
+        const bay = W / 4;
+        const glassTop = '#' + new THREE.Color(pal[2]).multiplyScalar(1.25).getHexString();
+        for (let f = 0; f < floors; f++) {
+          const y0 = H - (f + 1) * FH;
+          const ground = f === 0;
+          // 层间腰线
+          if (!ground) { ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(0, y0 + FH - 5, W, 3); ctx.fillStyle = 'rgba(0,0,0,0.10)'; ctx.fillRect(0, y0 + FH - 2, W, 2); }
+          for (let k = 0; k < 4; k++) {
+            const bx = k * bay;
+            if (ground) {
+              // 底层：高一些的玻璃窗 + 基座带
+              const wy = y0 + FH - 68, wh = 48, ww = bay * 0.72, wx = bx + (bay - ww) / 2;
+              const g = ctx.createLinearGradient(0, wy, 0, wy + wh);
+              g.addColorStop(0, glassTop); g.addColorStop(1, pal[2]);
+              ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
+              ctx.strokeStyle = pal[1]; ctx.lineWidth = 4; ctx.strokeRect(wx, wy, ww, wh);
+              ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(wx + 6, wy + 4, ww * 0.35, wh - 8);
+              if (rnd() < 0.55) {
+                ectx.fillStyle = 'rgba(255,214,150,' + (0.35 + rnd() * 0.35) + ')';
+                ectx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+              }
+            } else {
+              // 标准层：窗户 + 窗台 + 竖梃
+              const ww = bay * 0.52, wh = FH * 0.50;
+              const wx = bx + (bay - ww) / 2, wy = y0 + (FH - wh) / 2 - 4;
+              ctx.fillStyle = pal[1];
+              ctx.fillRect(wx - 5, wy - 5, ww + 10, wh + 10);
+              const g = ctx.createLinearGradient(0, wy, 0, wy + wh);
+              g.addColorStop(0, glassTop); g.addColorStop(0.55, pal[2]); g.addColorStop(1, '#1e2c3a');
+              ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
+              ctx.fillStyle = 'rgba(255,255,255,0.13)';
+              ctx.beginPath(); ctx.moveTo(wx + 4, wy + wh - 6); ctx.lineTo(wx + ww * 0.42, wy + 4); ctx.lineTo(wx + ww * 0.62, wy + 4); ctx.lineTo(wx + ww * 0.2, wy + wh - 6); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = pal[1];
+              ctx.fillRect(wx + ww / 2 - 2, wy, 4, wh);
+              ctx.fillStyle = tint(pal[0], 1.18);
+              ctx.fillRect(wx - 8, wy + wh + 3, ww + 16, 5);
+              if (rnd() < 0.38) {
+                const lit = rnd() * 0.5 + 0.3;
+                ectx.fillStyle = 'rgba(255,210,140,' + lit + ')';
+                ectx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+              }
+            }
+          }
+        }
+        // 底层基座
+        ctx.fillStyle = tint(pal[1], 0.72); ctx.fillRect(0, H - 10, W, 10);
+        const map = new THREE.CanvasTexture(cv);
+        map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4;
+        const emissiveMap = new THREE.CanvasTexture(ev);
+        emissiveMap.colorSpace = THREE.SRGBColorSpace; emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+        return { map, emissiveMap, pal };
+      }
+      function makeGroundTexture(top, id) {
+        const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+        const ctx = cv.getContext('2d');
+        if (/足球场|体育场/.test(id) || top) {
+          // 运动场：草地条纹 + 跑道
+          ctx.fillStyle = '#b6533f'; ctx.fillRect(0, 0, 512, 512);
+          ctx.fillStyle = '#4f8a45'; ctx.fillRect(46, 46, 420, 420);
+          for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'; ctx.fillRect(46, 46 + i * 70, 420, 70); }
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 4;
+          ctx.strokeRect(80, 80, 352, 352);
+          ctx.beginPath(); ctx.moveTo(256, 80); ctx.lineTo(256, 432); ctx.stroke();
+          ctx.beginPath(); ctx.arc(256, 256, 58, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeRect(120, 186, 46, 140); ctx.strokeRect(346, 186, 46, 140);
+        } else {
+          // 广场：石材铺装 + 喷泉水池
+          ctx.fillStyle = '#b9b5ab'; ctx.fillRect(0, 0, 512, 512);
+          for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { ctx.fillStyle = (i + j) % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)'; ctx.fillRect(i * 64, j * 64, 64, 64); }
+          ctx.strokeStyle = 'rgba(0,0,0,0.06)'; ctx.lineWidth = 1;
+          for (let i = 0; i <= 8; i++) { ctx.beginPath(); ctx.moveTo(i * 64, 0); ctx.lineTo(i * 64, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i * 64); ctx.lineTo(512, i * 64); ctx.stroke(); }
+          ctx.fillStyle = '#c9c4b7'; ctx.beginPath(); ctx.arc(256, 256, 150, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#4e86a6'; ctx.beginPath(); ctx.arc(256, 256, 118, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(256, 256, 84, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(256, 256, 46, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(256, 256, 12, 0, Math.PI * 2); ctx.fill();
+        }
+        const t = new THREE.CanvasTexture(cv);
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        return t;
+      }
+      for (const b of (world.buildings || [])) {
+        const isFlat = b.h <= 4 && (b.interact === 'sport');
+        let mats, boxGeo;
+        if (isFlat) {
+          const topMat = new THREE.MeshLambertMaterial({ map: makeGroundTexture(true, b.name) });
+          const sideMat = new THREE.MeshLambertMaterial({ color: 0x9d9a93 });
+          mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+          const bh = Math.max(0.35, b.h * 0.12);
+          boxGeo = new THREE.BoxGeometry(b.w, bh, b.d);
+          mats.heightFix = bh;
+        } else {
+          const fac = makeFacadeTextures(b, key);
+          const mapW = fac.map.clone(); mapW.needsUpdate = true; mapW.repeat.set(Math.max(1, Math.round(b.w / 18)), 1);
+          const mapD = fac.map.clone(); mapD.needsUpdate = true; mapD.repeat.set(Math.max(1, Math.round(b.d / 18)), 1);
+          const emW = fac.emissiveMap.clone(); emW.needsUpdate = true; emW.repeat.set(mapW.repeat.x, 1);
+          const emD = fac.emissiveMap.clone(); emD.needsUpdate = true; emD.repeat.set(mapD.repeat.x, 1);
+          const matW = new THREE.MeshLambertMaterial({ map: mapW, emissiveMap: emW, emissive: 0xffffff, emissiveIntensity: 0 });
+          const matD = new THREE.MeshLambertMaterial({ map: mapD, emissiveMap: emD, emissive: 0xffffff, emissiveIntensity: 0 });
+          const capMat = new THREE.MeshLambertMaterial({ color: 0x8e8f92 });
+          mats = [matD, matD, capMat, capMat, matW, matW];
+          if (!built.facadeMats) built.facadeMats = [];
+          built.facadeMats.push(matW, matD);
+          boxGeo = new THREE.BoxGeometry(b.w, b.h, b.d);
+          mats.heightFix = b.h;
+        }
+        const box = new THREE.Mesh(boxGeo, mats);
+        box.position.set(b.x, mats.heightFix / 2, -b.z);
+        box.userData = b;
+      group.add(box);
+      built.colliders.push({ x: b.x, z: b.z, hw: b.w / 2, hd: b.d / 2, name: b.name, interact: b.interact, scene: b.scene });
+      built.buildings.push(box);
+      // 顶部门牌
+      const label = makeLabel(b.name);
+      label.position.set(b.x, b.h + 1.2, -b.z + b.d / 2 + 0.2);
+      group.add(label);
+      // 入口：选离道路最近的一侧墙，加门洞与雨棚，并登记到 built.doors
+      const sides = [
+        { nx: 0, nz: 1, x: b.x, z: b.z + b.d / 2, rot: 0 },
+        { nx: 0, nz: -1, x: b.x, z: b.z - b.d / 2, rot: 0 },
+        { nx: 1, nz: 0, x: b.x + b.w / 2, z: b.z, rot: Math.PI / 2 },
+        { nx: -1, nz: 0, x: b.x - b.w / 2, z: b.z, rot: Math.PI / 2 }
+      ];
+      let bestSide = sides[0], bestD = 1e9;
+      for (const side of sides) {
+        let dm = 1e9;
+        for (const r of (world.roads || [])) dm = Math.min(dm, segNearest(side.x, side.z, r).d);
+        if (dm < bestD) { bestD = dm; bestSide = side; }
+      }
+      if (!(b.h <= 4 && b.interact === 'sport' && /足球场|体育场|喷泉/.test(b.name))) {
+        if (!built.doorMat) {
+          built.doorMat = new THREE.MeshLambertMaterial({ color: 0x263240 });
+          built.frameMat = new THREE.MeshLambertMaterial({ color: 0xb08a3f });
+        }
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.2, 0.25), built.doorMat);
+        doorMesh.position.set(bestSide.x + bestSide.nx * 0.14, 1.6, -(bestSide.z + bestSide.nz * 0.14));
+        doorMesh.rotation.y = bestSide.rot;
+        group.add(doorMesh);
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.22, 1.7), built.frameMat);
+        awning.position.set(bestSide.x + bestSide.nx * 0.85, 3.35, -(bestSide.z + bestSide.nz * 0.85));
+        awning.rotation.y = bestSide.rot;
+        group.add(awning);
+      }
+      built.doors[b.name] = {
+        x: bestSide.x, z: bestSide.z, nx: bestSide.nx, nz: bestSide.nz,
+        sx: bestSide.x + bestSide.nx * 1.8, sz: bestSide.z + bestSide.nz * 1.8
+      };
+    }
+    }
+
+    // 机动车：按路网节点寻路巡逻，在路口自动转弯（低模）
+    const carDefs = key === 'qsh'
+      ? [{ color: 0x2f6f4f, type: 'sightseeing', n: 2, speed: 6.5 }, { color: 0x8a8f96, type: 'car', n: 2, speed: 10 }, { color: 0x2f5fa8, type: 'van', n: 1, speed: 8.5 }]
+      : [{ color: 0x8a8f96, type: 'car', n: 2, speed: 9 }, { color: 0xd8a441, type: 'van', n: 1, speed: 7.5 }];
+    const carGraph = buildRoadGraph(world);
+    let carIdx = 0;
+    for (const def of carDefs) {
+      for (let k = 0; k < def.n; k++) {
+        const route = pickVehicleRoute(carGraph, carIdx);
+        if (!route) continue;
+        const car = createVehicleModel(def.type, def.color, carIdx);
+        const startD = (carIdx * 0.31 + 0.12) * route.total;
+        car.userData = {
+          kind: 'vehicle', type: def.type, route, along: startD, dir: 1, speed: def.speed,
+          phase: carIdx * 1.3, name: def.type === 'sightseeing' ? '校园观光车' : def.type === 'van' ? '电瓶车' : '小汽车',
+          wheels: car.userData.wheels, headMat: car.userData.headMat, tailMat: car.userData.tailMat, headBeams: car.userData.headBeams || []
+        };
+        car.userData.lane = 2.2;
+        const pose = vehiclePose(route, startD, 1, 2.2);
+        car.position.set(pose.x, 0, -pose.z);
+        car.rotation.y = pose.yaw;
+        group.add(car);
+        built.vehicles.push(car);
+        carIdx++;
+      }
+    }
+    // 红绿灯与斑马线（路口节点）
+    built.traffic = createTrafficLights(carGraph, group);
+
+    // 路灯、树、长椅等简单点缀，让尺度感成立
+    for (let i = 0; i < 26; i++) {
+      const lx = -280 + (i * 53) % 560;
+      const lz = -45 + ((i % 2) ? 14 : -14);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5, 6), new THREE.MeshLambertMaterial({ color: 0x4a4d52 }));
+      pole.position.set(lx, 2.5, -lz);
+      group.add(pole);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), new THREE.MeshLambertMaterial({ color: 0xf5e7b8, emissive: 0x554422 }));
+      lamp.position.set(lx, 5.05, -lz);
+      group.add(lamp);
+    }
+
+    // 行人 NPC：步行 / 站立聊天 / 骑车 三种行为
+    const patrols = world.patrols || [
+      { x1: -250, z1: -38, x2: 250, z2: -38, speed: 3.2 },
+      { x1: -10, z1: -220, x2: -10, z2: 220, speed: 2.8 },
+      { x1: 200, z1: -210, x2: 200, z2: 200, speed: 3.0 },
+      { x1: -180, z1: 70, x2: -40, z2: 70, speed: 2.4 },
+      { x1: 60, z1: -180, x2: 220, z2: -180, speed: 3.4 }
+    ];
+    const npcCount = key === 'qsh' ? 80 : 42;
+    const roadList = (world.roads && world.roads.length) ? world.roads : [{ x1: -250, z1: -38, x2: 250, z2: -38 }];
+    const buildingList = world.buildings || [];
+    for (let i = 0; i < npcCount; i++) {
+      const roll = i % 10;
+      let kind = 'walk';
+      if (roll === 7) kind = 'idle';
+      else if (roll === 8) kind = 'bike';
+      else if (roll < 5) kind = 'commuter';
+      const model = createStudentModel(i, { kind, backpack: i % 3 === 0 && kind !== 'bike' });
+      const name = STUDENT_SURNAMES[i % STUDENT_SURNAMES.length] + '同学';
+      if (kind === 'commuter') {
+        const plan = buildCommuterPlan(key, buildingList, i, built.doors);
+        if (plan && plan.length >= 2) {
+          const d0 = built.doors[plan[0].b];
+          model.position.set(d0.sx, -999, -d0.sz);
+          model.visible = false;
+          model.userData = { kind, name, plan, legKey: -2, phase: i * 0.9, legs: model.userData.legs, arms: model.userData.arms, wheels: [] };
+          group.add(model);
+          built.npcs.push(model);
+          continue;
+        }
+        kind = 'walk';
+      }
+      if (kind === 'idle') {
+        // 站在建筑外沿聊天，位置贴着建筑外侧，不进入建筑体块
+        const bb = buildingList.length ? buildingList[i % buildingList.length] : null;
+        let hx, hz;
+        if (bb) {
+          const side = i % 4;
+          hx = bb.x + (side === 0 ? bb.w / 2 + 2.4 : side === 1 ? -bb.w / 2 - 2.4 : (i % 2 ? 3 : -3));
+          hz = bb.z + (side === 2 ? bb.d / 2 + 2.4 : side === 3 ? -bb.d / 2 - 2.4 : (i % 2 ? -2 : 2));
+        } else { hx = -40 + (i % 7) * 12; hz = 30; }
+        const face = i % 2 ? 0.7 : -2.4;
+        model.position.set(hx, 0, -hz);
+        model.rotation.y = face;
+        model.userData = { kind, name, home: { x: hx, z: hz }, face, phase: i * 0.9, legs: model.userData.legs, arms: model.userData.arms, wheels: [] };
+        group.add(model);
+        built.npcs.push(model);
+        continue;
+      }
+      // 沿路径行走或骑车
+      const p = kind === 'bike' ? roadList[i % roadList.length] : patrols[i % patrols.length];
+      const len = Math.max(1, Math.hypot(p.x2 - p.x1, p.z2 - p.z1));
+      const t = (i * 0.173) % 1;
+      const dir = i % 2 ? 1 : -1;
+      model.position.set(p.x1 + (p.x2 - p.x1) * t, 0, -(p.z1 + (p.z2 - p.z1) * t));
+      model.rotation.y = Math.atan2(dir * (p.x2 - p.x1), dir * (-(p.z2 - p.z1)));
+      model.userData = { kind, name, p, len, t, dir, phase: i * 0.7, wait: (i % 5) * 0.4, speed: (kind === 'bike' ? 5.4 : 2.4 + (i % 4) * 0.25) * (isRaining() ? 0.8 : 1), legs: model.userData.legs, arms: model.userData.arms, wheels: model.userData.wheels };
+      group.add(model);
+      built.npcs.push(model);
+    }
+    // 行人模型/文案表挂在 built 上，便于后续扩展
+    built.npcs.forEach((npc, idx) => { if (npc.userData && !npc.userData.name) npc.userData.name = STUDENT_SURNAMES[idx % STUDENT_SURNAMES.length] + '同学'; });
+    // 结束 NPC 生成
+
+    // 玩家：第一人称隐藏身体，只保留阴影球用于位置反馈
+    const sun = new THREE.HemisphereLight(0xffffff, 0x6b6f78, 1.05);
+    group.add(sun);
+    const dir = new THREE.DirectionalLight(0xfff2dd, 1.7);
+    dir.position.set(120, 320, 80);
+    group.add(dir);
+    built.sun = dir; built.ambient = sun;
+    built.group = group;
+    built.group.visible = false;
+    scene.add(group);
+    return built;
+  }
+
+  // ---------- 昼夜与天气 ----------
+  const DAY_PHASES = [
+    { key: 'night',   from: 0 * 60,  to: 5 * 60,   label: '夜晚', bg: 0x0d1526, hemiSky: 0x8fa0c4, hemiGround: 0x2c323e, hemiI: 0.55, sunI: 0.38, sunColor: 0xa9bde0, fog: 0x0f1728, fogD: 0.0012, night: 0.68 },
+    { key: 'dawn',    from: 5 * 60,  to: 7 * 60,   label: '清晨', bg: 0x8ba3c7, hemiSky: 0xcfd8ea, hemiGround: 0x4a4a52, hemiI: 0.72, sunI: 0.95, sunColor: 0xffd2a6, fog: 0xb7c3d6, fogD: 0.0008, night: 0.25 },
+    { key: 'day',     from: 7 * 60,  to: 17 * 60,  label: '白天', bg: 0x9db7cf, hemiSky: 0xffffff, hemiGround: 0x6b6f78, hemiI: 1.05, sunI: 1.70, sunColor: 0xfff2dd, fog: 0xb9c8d8, fogD: 0.0010, night: 0.0 },
+    { key: 'dusk',    from: 17 * 60, to: 19 * 60,  label: '傍晚', bg: 0xb98a6a, hemiSky: 0xffd9b8, hemiGround: 0x5a5048, hemiI: 0.80, sunI: 1.05, sunColor: 0xffc08a, fog: 0xc9a98f, fogD: 0.0010, night: 0.18 },
+    { key: 'night2',  from: 19 * 60, to: 24 * 60,  label: '夜晚', bg: 0x0d1526, hemiSky: 0x8fa0c4, hemiGround: 0x2c323e, hemiI: 0.55, sunI: 0.38, sunColor: 0xa9bde0, fog: 0x0f1728, fogD: 0.0012, night: 0.68 }
+  ];
+  function dayPhaseFor(clock) {
+    return DAY_PHASES.find(ph => clock >= ph.from && clock < ph.to) || DAY_PHASES[2];
+  }
+  function isRaining() { return state.weather === 'rain'; }
+  function toggleWeather() {
+    state.weather = isRaining() ? 'sunny' : 'rain';
+    toast(state.weather === 'rain' ? '校园下雨了：天空变灰，路面反光，行人放慢脚步' : '雨停了，校园恢复晴天');
+    applyEnvironment(true);
+    saveProgress();
+  }
+  function updateEnvBadge() {
+    const indoors = !!(state.interior && state.interior.active);
+    if (lifeEnv) lifeEnv.textContent = indoors ? '室内 · 灯光' : (isRaining() ? '雨天' : '晴天') + ' · ' + (env.phaseLabel || '白天');
+    if (btnWeather) btnWeather.textContent = '天气 · ' + (isRaining() ? '雨' : '晴');
+  }
+  function vehicleLightsOn() {
+    const ph = dayPhaseFor(state.clock);
+    return isRaining() || ph.night > 0.5;
+  }
+  function applyFacadeLights() {
+    const ph = dayPhaseFor(state.clock);
+    const lit = ph.key === 'night' || ph.key === 'night2' || ph.key === 'dawn' || ph.key === 'dusk' ? 0.55 : 0;
+    for (const m of (walkWorld.facadeMats || [])) m.emissiveIntensity = lit;
+  }
+  function applyVehicleLights() {
+    const on = vehicleLightsOn();
+    const list = (walkWorld.vehicles || []);
+    const ph = dayPhaseFor(state.clock);
+    for (const car of list) {
+      const ud = car.userData;
+      if (!ud || !ud.headMat) continue;
+      ud.headMat.color.setHex(on ? 0xfff4c8 : 0x5a5440);
+      ud.tailMat.color.setHex(on ? 0xff5a45 : 0x5a1a14);
+      for (const beam of (ud.headBeams || [])) {
+        beam.material.opacity = on ? (ph.night > 0.5 ? 0.16 : 0.10) * (state.campus === 'qsh' ? 1.25 : 1) : 0;
+      }
+    }
+  }
+
+  function applyEnvironment(force) {
+    const ph = dayPhaseFor(state.clock);
+    const rain = isRaining();
+    const indoors = !!(state.interior && state.interior.active);
+    env.indoor = indoors ? 1 : 0;
+    const key = ph.key + (rain ? '-rain' : '') + '-' + (state.campus) + '-' + env.indoor + (indoors ? '-in' : '');
+    if (!force && key === env.phaseKey) return;
+    env.phaseKey = key;
+    env.phase = ph.key; env.phaseLabel = rain ? ph.label + '·雨' : ph.label;
+    // 叠层
+    if (nightOverlay) nightOverlay.style.opacity = indoors ? '0' : String(Math.min(0.85, ph.night + (rain ? 0.08 : 0)));
+    if (rainOverlay) {
+      rainOverlay.style.opacity = (rain && !indoors) ? '0.55' : '0';
+      if (rain) {
+        if (!rainOverlay.dataset.ready) {
+          const cv = document.createElement('canvas'); cv.width = 220; cv.height = 220;
+          const ctx = cv.getContext('2d');
+          ctx.strokeStyle = 'rgba(190,215,255,0.55)'; ctx.lineWidth = 1.4;
+          for (let i = 0; i < 26; i++) {
+            const x = (i * 53 + 11) % 220, y = (i * 37 + 19) % 220;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 16); ctx.stroke();
+          }
+          rainOverlay.style.backgroundImage = 'url(' + cv.toDataURL('image/png') + ')';
+          rainOverlay.dataset.ready = '1';
+        }
+        rainOverlay.style.animation = 'rainfall .55s linear infinite';
+      } else {
+        rainOverlay.style.animation = '';
+      }
+    }
+    // Three 光照/雾（步行世界存在时才动；全景模式只调亮度叠层）
+    if (walkWorld.group && walkWorld.sun && walkWorld.ambient) {
+      const sky = new THREE.Color(ph.hemiSky), ground = new THREE.Color(ph.hemiGround);
+      const bg = new THREE.Color(ph.bg);
+      if (rain) {
+        sky.lerp(new THREE.Color(0x8793a6), 0.55);
+        ground.lerp(new THREE.Color(0x3c4149), 0.4);
+        bg.lerp(new THREE.Color(0x6e7a8a), 0.55);
+      }
+      walkWorld.ambient.color.copy(sky);
+      walkWorld.ambient.groundColor.copy(ground);
+      walkWorld.ambient.intensity = (ph.hemiI + (rain ? 0.06 : 0)) * (1 - env.indoor * 0.35);
+      const sunCol = new THREE.Color(ph.sunColor);
+      if (rain) sunCol.lerp(new THREE.Color(0xbfc8d6), 0.5);
+      walkWorld.sun.color.copy(sunCol);
+      walkWorld.sun.intensity = (ph.sunI + (rain ? -0.35 : 0)) * (1 - env.indoor * 0.4);
+      applyFacadeLights();
+      // 雨天地面偏暗偏冷
+      const groundMat = walkWorld.groundMat;
+      if (groundMat) {
+        if (!groundMat.userData || !groundMat.userData.baseColor) groundMat.userData = { baseColor: groundMat.color.getHex() };
+        const base = new THREE.Color(groundMat.userData.baseColor);
+        if (rain) base.multiplyScalar(0.82);
+        groundMat.color.copy(base);
+      }
+      if (state.mode === 'walk' && !indoors) {
+        scene.background = bg;
+        scene.fog = new THREE.FogExp2(rain ? 0x77828f : ph.fog, (rain ? 0.0016 : ph.fogD) * (state.campus === 'qsh' ? 0.42 : 1));
+      }
+      // 3D 雨线与路面积水
+      if (rainLines) {
+        rainLines.visible = rain && state.mode === 'walk' && !indoors;
+        if (rainLines.material) rainLines.material.opacity = state.campus === 'qsh' ? 0.32 : 0.45;
+      }
+      if (walkWorld.puddles) {
+        const puddleOp = rain ? (ph.night > 0.5 ? 0.30 : 0.46) : 0;
+        for (const pd of walkWorld.puddles) pd.material.opacity = puddleOp;
+      }
+      if (walkWorld.roadMat) {
+        if (!walkWorld.roadMat.userData || !walkWorld.roadMat.userData.baseColor) walkWorld.roadMat.userData = { baseColor: walkWorld.roadMat.color.getHex() };
+        const roadBase = new THREE.Color(walkWorld.roadMat.userData.baseColor);
+        if (rain) roadBase.multiplyScalar(0.72);
+        walkWorld.roadMat.color.copy(roadBase);
+      }
+    }
+    if (!indoors) applyVehicleLights();
+    updateEnvBadge();
+  }
+
+  function createRainLines() {
+    const positions = new Float32Array(RAIN_COUNT * 2 * 3);
+    rainDrops = [];
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      rainDrops.push({
+        x: (Math.random() - 0.5) * 60,
+        y: Math.random() * 26,
+        z: (Math.random() - 0.5) * 60,
+        len: 0.7 + Math.random() * 0.9,
+        speed: 18 + Math.random() * 10
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({ color: 0xbcd4f0, transparent: true, opacity: 0.42, depthWrite: false });
+    rainLines = new THREE.LineSegments(geo, mat);
+    rainLines.frustumCulled = false;
+    rainLines.visible = false;
+    scene.add(rainLines);
+  }
+
+  function updateRain(dt) {
+    if (!rainLines || !rainLines.visible) return;
+    const pos = rainLines.geometry.attributes.position.array;
+    const cx = state.walk.x, cz = -state.walk.z;
+    const slant = 0.16;   // 轻微斜雨
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const d = rainDrops[i];
+      d.y -= d.speed * dt;
+      if (d.y < 0) { d.y = 22 + Math.random() * 6; d.x = (Math.random() - 0.5) * 60; d.z = (Math.random() - 0.5) * 60; }
+      const o = i * 6;
+      pos[o] = cx + d.x; pos[o + 1] = d.y; pos[o + 2] = cz + d.z;
+      pos[o + 3] = cx + d.x + slant * d.len; pos[o + 4] = d.y - d.len; pos[o + 5] = cz + d.z;
+    }
+    rainLines.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // ===================== 室内楼层导航 =====================
+  function interiorFloors(name) {
+    const b = (walkWorld.buildings || []).find(x => x.userData && x.userData.name === name);
+    const h = b && b.userData && b.userData.h ? b.userData.h : 12;
+    return Math.max(1, Math.min(6, Math.floor(h / 3.6)));
+  }
+  function clearInteriorRoot() {
+    if (!interiorRoot) return;
+    function disposeNode(c) {
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) {
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        for (const m of mats) { if (m.map) m.map.dispose(); if (m.dispose) m.dispose(); }
+      }
+      for (const ch of (c.children || [])) disposeNode(ch);
+    }
+    while (interiorRoot.children.length) {
+      const c = interiorRoot.children.pop();
+      disposeNode(c);
+    }
+  }
+  function makeRoomLabel(text) {
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 64;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = 'rgba(20,28,40,0.85)';
+    roundRect(ctx, 4, 6, 248, 52, 12); ctx.fill();
+    ctx.font = 'bold 34px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#ffe7ae';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 33);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    spr.scale.set(2.8, 0.7, 1);
+    return spr;
+  }
+  function buildInterior(buildingName, floor) {
+    clearInteriorRoot();
+    const PREFIX = INTERIOR_PREFIX[buildingName] || 'A';
+    const g = interiorRoot;
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0xe4dfd3 });
+    const floorMat = new THREE.MeshLambertMaterial({ color: 0xcfc9bd });
+    const corrMat = new THREE.MeshLambertMaterial({ color: 0x9aa3ad });
+    const divMat = new THREE.MeshLambertMaterial({ color: 0xd8d2c6 });
+    const ceilMat = new THREE.MeshLambertMaterial({ color: 0xf2efe8 });
+    const stepMat = new THREE.MeshLambertMaterial({ color: 0x8a8f98 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
+
+    // 地面 + 走廊
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(20, 45), floorMat);
+    fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, 0); g.add(fl);
+    const corr = new THREE.Mesh(new THREE.PlaneGeometry(6, 45), corrMat);
+    corr.rotation.x = -Math.PI / 2; corr.position.set(0, 0.01, 0); g.add(corr);
+    // 天花板
+    const ce = new THREE.Mesh(new THREE.PlaneGeometry(20, 45), ceilMat);
+    ce.rotation.x = Math.PI / 2; ce.position.set(0, 3.2, 0); g.add(ce);
+    // 灯带
+    for (let k = -2; k <= 2; k++) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.35), lampMat);
+      lamp.position.set(0, 3.15, k * 9); g.add(lamp);
+    }
+    // 四面外墙
+    const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 45), wallMat); wallL.position.set(-10, 1.6, 0); g.add(wallL);
+    const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 45), wallMat); wallR.position.set(10, 1.6, 0); g.add(wallR);
+    const wallB = new THREE.Mesh(new THREE.BoxGeometry(20, 3.2, 0.2), wallMat); wallB.position.set(0, 1.6, -22.5); g.add(wallB);
+    const wallF = new THREE.Mesh(new THREE.BoxGeometry(20, 3.2, 0.2), wallMat); wallF.position.set(0, 1.6, 22.5); g.add(wallF);
+
+    // 房间分隔墙与门牌
+    const itWalls = [];
+    for (const zd of [-13.5, -4.5, 4.5, 13.5]) {
+      const wl = new THREE.Mesh(new THREE.BoxGeometry(7, 3.2, 0.18), divMat); wl.position.set(-6.5, 1.6, zd); g.add(wl);
+      const wr = new THREE.Mesh(new THREE.BoxGeometry(7, 3.2, 0.18), divMat); wr.position.set(6.5, 1.6, zd); g.add(wr);
+      itWalls.push({ x: -6.5, z: zd, hw: 3.5, hd: 0.09 }, { x: 6.5, z: zd, hw: 3.5, hd: 0.09 });
+    }
+    const rooms = [];
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 5; k++) {
+        const zc = -18 + k * 9;
+        const num = side > 0 ? (floor * 100 + k + 1) : (floor * 100 + k + 6);
+        const id = PREFIX + num;
+        rooms.push({ id, num, side, zc, x: side * 6.5 });
+        const label = makeRoomLabel(id);
+        label.position.set(side * 6.6, 2.7, zc);
+        g.add(label);
+        // 黑板/讲台示意
+        const board = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 3.2), new THREE.MeshLambertMaterial({ color: side > 0 ? 0x2f4a3f : 0x2f4a3f }));
+        board.position.set(side * 9.6, 1.8, zc); g.add(board);
+        const deskMat = new THREE.MeshLambertMaterial({ color: 0xb59a6e });
+        for (let d = -1; d <= 1; d++) {
+          const desk = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.6), deskMat);
+          desk.position.set(side * 6.2, 0.75, zc + d * 2.2); g.add(desk);
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.72, 0.08), new THREE.MeshLambertMaterial({ color: 0x6b6b6b }));
+          leg.position.set(side * 6.2, 0.36, zc + d * 2.2); g.add(leg);
+        }
+      }
+    }
+    // 课桌与坐着的同学（部分教室有人）
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xd8a67e });
+    const shirtCols = [0x3f6cb0, 0x8c4a4a, 0x4f8a5b, 0x777777, 0xb08a3f];
+    for (const r of rooms) {
+      const seatCount = (r.num % 3 === 0) ? 3 : 2;
+      for (let si = 0; si < seatCount; si++) {
+        const sz = r.zc + (si - (seatCount - 1) / 2) * 2.4;
+        const sx = r.side * (6.9 - (si % 2) * 0.5);
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.5, 4, 8), new THREE.MeshLambertMaterial({ color: shirtCols[(r.num + si) % shirtCols.length] }));
+        body.position.set(sx, 1.05, sz); g.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), skinMat);
+        head.position.set(sx, 1.55, sz); g.add(head);
+      }
+    }
+
+    // 楼梯示意
+    for (let s = 0; s < 6; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.6), stepMat);
+      step.position.set(0, 0.09 + s * 0.18, -21.4 + s * 0.55);
+      g.add(step);
+    }
+    const stairLabel = makeRoomLabel('楼梯 ' + floor + 'F');
+    stairLabel.position.set(0, 2.5, -20.5); g.add(stairLabel);
+    // 室内灯光：随室内环境统一定制，避免白天画面偏暗
+    g.add(new THREE.HemisphereLight(0xffffff, 0xa8aeb8, 2.8));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
+    dir.position.set(30, 60, 20); g.add(dir);
+
+    // 室内同学：走廊来回走动的学生 + 部分教室里坐着的学生
+    const indoorNpcs = [];
+    const names = STUDENT_SURNAMES;
+    const walkerCount = floor === 1 ? 5 : 6;
+    for (let k = 0; k < walkerCount; k++) {
+      const model = createStudentModel(k + floor * 7, { kind: 'walk', backpack: k % 3 === 0 });
+      const x = ((k % 2) ? 1 : -1) * (0.9 + (k % 3) * 0.5);
+      const z = -16 + k * 6.4 + ((floor * 3.1) % 4);
+      model.position.set(x, 0, z);
+      model.rotation.y = k % 2 ? 0 : Math.PI;
+      const nm = names[(k + floor * 5) % names.length] + '同学';
+      model.userData = { kind: 'indoor-walk', name: nm, x, z, dir: k % 2 ? 1 : -1, speed: 1.25 + (k % 4) * 0.18, phase: k * 0.9, legs: model.userData.legs, arms: model.userData.arms };
+      g.add(model);
+      indoorNpcs.push(model);
+    }
+    for (const r of rooms) {
+      if ((r.num + floor) % 3 !== 0) continue;
+      const model = createStudentModel(r.num + floor * 11, { kind: 'walk', backpack: false });
+      model.position.set(r.side * 7.4, -0.42, r.zc - 1.2);
+      model.rotation.y = r.side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      model.userData = { kind: 'indoor-sit', name: names[r.num % names.length] + '同学', x: r.side * 7.4, z: r.zc - 1.2, phase: r.num, legs: model.userData.legs, arms: model.userData.arms };
+      g.add(model);
+      indoorNpcs.push(model);
+    }
+
+    const it = state.interior;
+    it.prefix = PREFIX; it.walls = itWalls; it.rooms = rooms; it.floor = floor;
+    it.indoorNpcs = indoorNpcs; it.npcNear = null;
+  }
+  function enterInterior(col) {
+    const it = state.interior;
+    if (it.active) return;
+    const name = (col && typeof col === 'object') ? col.name : col;
+    it.active = true; it.building = name;
+    it.floors = interiorFloors(name); it.floor = 1;
+    it.savedYaw = state.yaw; it.savedWalk = { x: state.walk.x, z: state.walk.z };
+    it.x = 0; it.z = 14; it.roomId = null;
+    state.yaw = 0; state.pitch = 0;
+    state.walk.bike = false; state.walk.speed = 0; state.walk.npcNear = null; state.walk.near = null;
+    if (bikeRig) bikeRig.visible = false;
+    if (walkWorld.group) walkWorld.group.visible = false;
+    if (rainLines) rainLines.visible = false;
+    scene.fog = null;
+    scene.background = new THREE.Color(0x1f242c);
+    buildInterior(name, it.floor);
+    interiorRoot.visible = true;
+    document.body.classList.remove('walkMode');
+    document.getElementById('groundNav').style.display = 'none';
+    env.phaseKey = '';
+    applyEnvironment(true);
+    toast('进入 ' + name + '（共 ' + it.floors + ' 层）· Q 上楼 / Z 下楼 / F 出楼');
+    saveProgress();
+  }
+  function exitInterior() {
+    const it = state.interior;
+    if (!it.active) return;
+    it.active = false;
+    if (interiorRoot) { interiorRoot.visible = false; clearInteriorRoot(); }
+    if (walkWorld.group) walkWorld.group.visible = true;
+    if (it.savedWalk) { state.walk.x = it.savedWalk.x; state.walk.z = it.savedWalk.z; }
+    state.yaw = it.savedYaw || 0; state.pitch = 0;
+    if (indoorHud) indoorHud.style.display = 'none';
+    env.phaseKey = '';
+    applyEnvironment(true);
+    placeName.textContent = CAMPUS_NAME[state.campus];
+    lifePlace.textContent = CAMPUS_NAME[state.campus];
+    placeMode.textContent = '连续步行模式 · 靠近建筑按 E 进入 · F 进楼 · B 骑车';
+    toast('走出 ' + it.building);
+    saveProgress();
+  }
+  function toggleInterior() {
+    if (state.interior && state.interior.active) { exitInterior(); return; }
+    if (state.mode !== 'walk') { toast('先按 M 进入连续步行模式，再走近建筑按 F 进楼'); return; }
+    if (!state.walk.near) { toast('走近任意建筑再按 F 进楼'); return; }
+    enterInterior(state.walk.near);
+  }
+  function changeInteriorFloor(delta) {
+    const it = state.interior;
+    if (!it || !it.active) return;
+    const next = Math.max(1, Math.min(it.floors, it.floor + delta));
+    if (next === it.floor) { toast(next === 1 ? '已经在一楼了' : '已经在顶层了'); return; }
+    it.floor = next; it.x = 0; it.z = -19;
+    buildInterior(it.building, it.floor);
+    toast(it.building + ' · ' + next + 'F');
+    saveProgress();
+  }
+  function updateInteriorPlayer(dt) {
+    const it = state.interior;
+    const sp = (state.keys['shift'] ? 5.6 : 3.2) * dt;
+    let fx = 0, fz = 0;
+    if (state.keys['w']) fz += 1;
+    if (state.keys['s']) fz -= 1;
+    if (state.keys['a']) fx -= 1;
+    if (state.keys['d']) fx += 1;
+    let moving = false;
+    if (fx || fz) {
+      const len = Math.hypot(fx, fz); fx /= len; fz /= len; moving = true;
+      const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
+      const dx = (-sin * fz + cos * fx) * sp;
+      const dz = (-cos * fz - sin * fx) * sp;
+      let nx = it.x + dx, nz = it.z + dz;
+      for (const w of (it.walls || [])) {
+        const minX = w.x - w.hw - 0.3, maxX = w.x + w.hw + 0.3;
+        const minZ = w.z - w.hd - 0.3, maxZ = w.z + w.hd + 0.3;
+        if (nx > minX && nx < maxX && nz > minZ && nz < maxZ) {
+          if (Math.abs(nx - w.x) / (w.hw + 0.3) > Math.abs(nz - w.z) / (w.hd + 0.3)) nx = it.x; else nz = it.z;
+        }
+      }
+      it.x = Math.max(-9.3, Math.min(9.3, nx));
+      it.z = Math.max(-21.8, Math.min(21.8, nz));
+    }
+    it.moving = moving;
+    // 室内同学：走廊来回走、教室静坐；靠近可打招呼
+    {
+      const now = performance.now();
+      let near = null, nearD = 1e9;
+      for (const npc of (it.indoorNpcs || [])) {
+        const u = npc.userData;
+        if (u.kind === 'indoor-walk') {
+          u.z += u.dir * u.speed * dt;
+          if (u.z > 20) { u.z = 20; u.dir = -1; }
+          else if (u.z < -20) { u.z = -20; u.dir = 1; }
+          const stride = now / 180 + u.phase;
+          npc.position.set(u.x, Math.abs(Math.sin(stride)) * 0.035, u.z);
+          npc.rotation.y = u.dir > 0 ? 0 : Math.PI;
+          const sw = Math.sin(stride) * 0.5;
+          if (u.legs) { u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw; }
+          if (u.arms) { u.arms[0].rotation.x = -sw * 0.7; u.arms[1].rotation.x = sw * 0.7; }
+        } else {
+          const dx = it.x - u.x, dz = it.z - u.z, d = Math.hypot(dx, dz);
+          if (d < 4) npc.rotation.y = Math.atan2(dx, dz);
+          if (u.arms) {
+            u.arms[0].rotation.x = Math.sin(now / 900 + u.phase) * 0.07;
+            u.arms[1].rotation.x = -u.arms[0].rotation.x;
+          }
+        }
+        const d = Math.hypot(it.x - npc.position.x, it.z - npc.position.z);
+        if (d < nearD) { nearD = d; near = npc; }
+      }
+      it.npcNear = near && nearD < 2.4 ? near : null;
+    }
+    const idx = Math.max(0, Math.min(4, Math.floor((it.z + 22.5) / 9)));
+    it.roomId = it.x > 3.1 ? (it.prefix + (it.floor * 100 + idx + 1)) : it.x < -3.1 ? (it.prefix + (it.floor * 100 + idx + 6)) : null;
+    const bob = moving ? Math.sin(performance.now() / 150) * 0.03 : 0;
+    camera.position.set(it.x, 1.7 + bob, it.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = state.yaw;
+    camera.rotation.x = state.pitch;
+    camera.rotation.z = 0;
+    updateInteriorHud();
+  }
+  function updateInteriorHud() {
+    const it = state.interior;
+    if (!indoorHud) return;
+    if (!it || !it.active) { indoorHud.style.display = 'none'; return; }
+    indoorHud.style.display = 'block';
+    const roomTxt = it.roomId ? ('教室 ' + it.roomId) : '走廊';
+    placeName.textContent = it.building + ' · ' + it.floor + 'F';
+    lifePlace.textContent = it.building + ' ' + it.floor + 'F · ' + roomTxt;
+    placeMode.textContent = '室内模式 · WASD 走动 · Q 上楼 / Z 下楼 · E 互动' + (it.npcNear ? '（和同学打招呼）' : '') + ' · F 出楼';
+    const nearTxt = it.npcNear ? ('　｜　靠近 ' + (it.npcNear.userData.name || '同学') + '（E 打招呼）') : '';
+    indoorHud.textContent = it.building + ' · ' + it.floor + 'F · ' + roomTxt + nearTxt + '　｜　Q 上楼 · Z 下楼 · F 出楼';
+    if (lifeMove) lifeMove.textContent = '室内';
+  }
+  function interactInterior() {
+    const it = state.interior;
+    const sched = currentSchedule();
+    // 正站在本节上课教室时优先上课，不被教室里走动的同学抢走交互焦点
+    const m0 = sched.room ? String(sched.room).match(/(\d{3})/) : null;
+    const classMatch = !!(it.roomId && m0 && (it.prefix + m0[1]) === it.roomId && isInClassNow() && sched.building === it.building);
+    if (it.npcNear && !classMatch) {
+      const u = it.npcNear.userData;
+      const line = STUDENT_LINES[Math.floor(Math.random() * STUDENT_LINES.length)];
+      openModal(u.name, '<div style="color:#f0d9a8;font-size:12px;margin-bottom:6px;">' + (u.kind === 'indoor-sit' ? '坐在教室里自习' : '在走廊里走动') + '</div>' + line + '<div style="color:#8ea0b8;font-size:12px;margin-top:8px;">点头打了个招呼，心情 +1。</div>');
+      state.mood = '轻松'; lifeMood.textContent = state.mood;
+      state.stamina = Math.min(100, state.stamina + 1); lifeStamina.textContent = Math.round(state.stamina);
+      return;
+    }
+    if (!it.roomId) {
+      openModal(it.building + ' · ' + it.floor + 'F 走廊', '走到两侧的教室里再按 E。当前课程：' + sched.name + ' ' + fmtTime(sched.from) + ' · ' + sched.room);
+      return;
+    }
+    const m = sched.room ? String(sched.room).match(/(\d{3})/) : null;
+    const targetId = m ? (it.prefix + m[1]) : null;
+    const inClass = isInClassNow();
+    const buildingOk = sched.building && it.building === sched.building;
+    const roomOk = targetId === it.roomId;
+    if (inClass && buildingOk && roomOk) {
+      completeTask(t => t.type === 'building' && t.interact === 'teaching');
+      state.study = Math.min(100, state.study + 10);
+      state.mood = '上课中'; lifeMood.textContent = state.mood;
+      refreshScheduleHud(); updateTaskHud();
+      openModal('正在上课 · ' + it.roomId, '「' + sched.name + '」· ' + sched.room + '<br>学分进度 +10。');
+      toast('在 ' + it.roomId + ' 上了「' + sched.name + '」');
+      saveProgress();
+    } else if (inClass) {
+      openModal(it.roomId + ' 教室', '现在是「' + sched.name + '」，上课地点在 ' + sched.room + '。');
+      toast('这里不是当前教室，应去 ' + sched.room);
+    } else {
+      openModal(it.roomId + ' 教室', '现在没有课。下节课 · ' + sched.name + ' ' + fmtTime(sched.from) + ' ' + sched.room + '。');
+      toast('现在没有课');
+    }
+  }
+  function drawInteriorMinimap(w, h) {
+    const it = state.interior;
+    const s = Math.min(15, (w - 30) / 21, (h - 30) / 47);
+    const cx = w / 2, cy = h / 2;
+    function M(x, z) { return [cx + x * s, cy + z * s]; }
+    // 墙面外框
+    const tl = M(-10, -22.5), br = M(10, 22.5);
+    mapCtx.fillStyle = 'rgba(196,186,168,.28)';
+    mapCtx.fillRect(tl[0], tl[1], br[0] - tl[0], br[1] - tl[1]);
+    // 走廊
+    const ctl = M(-3, -22.5), cbr = M(3, 22.5);
+    mapCtx.fillStyle = 'rgba(150,165,185,.35)';
+    mapCtx.fillRect(ctl[0], ctl[1], cbr[0] - ctl[0], cbr[1] - ctl[1]);
+    // 分隔墙
+    mapCtx.strokeStyle = 'rgba(235,228,210,.85)'; mapCtx.lineWidth = 2;
+    for (const zd of [-13.5, -4.5, 4.5, 13.5]) {
+      for (const sx of [-6.5, 6.5]) {
+        const a = M(sx - 3.5, zd), b = M(sx + 3.5, zd);
+        mapCtx.beginPath(); mapCtx.moveTo(a[0], a[1]); mapCtx.lineTo(b[0], b[1]); mapCtx.stroke();
+      }
+    }
+    mapCtx.strokeStyle = 'rgba(235,228,210,.7)'; mapCtx.lineWidth = 1.5;
+    mapCtx.strokeRect(tl[0], tl[1], br[0] - tl[0], br[1] - tl[1]);
+    // 房间号
+    mapCtx.fillStyle = 'rgba(255,255,255,.72)'; mapCtx.font = '10px sans-serif'; mapCtx.textAlign = 'center';
+    for (const r of (it.rooms || [])) {
+      const p = M(r.x, r.zc);
+      mapCtx.fillText(String(r.num), p[0], p[1] + 3);
+    }
+    // 楼梯
+    const st = M(0, -20.5);
+    mapCtx.fillStyle = 'rgba(217,164,65,.85)';
+    mapCtx.fillRect(st[0] - 8, st[1] - 5, 16, 10);
+    // 室内同学
+    for (const npc of (it.indoorNpcs || [])) {
+      const p2 = M(npc.position.x, npc.position.z);
+      mapCtx.fillStyle = npc.userData.kind === 'indoor-sit' ? 'rgba(215,180,110,.85)' : 'rgba(126,214,160,.9)';
+      mapCtx.beginPath(); mapCtx.arc(p2[0], p2[1], 3, 0, Math.PI * 2); mapCtx.fill();
+    }
+    // 玩家
+    const pp = M(it.x, it.z);
+    mapCtx.fillStyle = '#ffffff';
+    mapCtx.beginPath(); mapCtx.arc(pp[0], pp[1], 4, 0, Math.PI * 2); mapCtx.fill();
+    const fx = -Math.sin(state.yaw), fy = -Math.cos(state.yaw);
+    mapCtx.strokeStyle = '#ffffff'; mapCtx.lineWidth = 2;
+    mapCtx.beginPath(); mapCtx.moveTo(pp[0], pp[1]); mapCtx.lineTo(pp[0] + fx * 14, pp[1] + fy * 14); mapCtx.stroke();
+    mapCtx.fillStyle = 'rgba(255,255,255,.8)'; mapCtx.font = '16px sans-serif'; mapCtx.textAlign = 'left';
+    mapCtx.fillText(it.building + ' · ' + it.floor + 'F', 12, 24);
+    mapCtx.fillStyle = 'rgba(255,255,255,.45)'; mapCtx.font = '12px sans-serif';
+    mapCtx.fillText('室内楼层图 · Q/Z 换层', 12, h - 12);
+  }
+
+  function makeLabel(text) {
+    const cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 128;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = 'rgba(10,16,28,0.82)';
+    roundRect(ctx, 6, 18, 500, 92, 18); ctx.fill();
+    ctx.font = 'bold 54px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#ffe7ae';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, 64);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    spr.scale.set(12, 3, 1);
+    return spr;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // 有些全景点坐标正落在建筑矩形内；进入步行时沿最小穿透方向推到建筑外，避免一进去就被碰撞锁死
+  function resolveSafeSpawn(x, z) {
+    const margin = 1.0;
+    for (let iter = 0; iter < 8; iter++) {
+      let moved = false;
+      for (const col of walkWorld.colliders) {
+        const hw = col.hw + margin, hd = col.hd + margin;
+        const dx = x - col.x, dz = z - col.z;
+        if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+          const penX = hw - Math.abs(dx), penZ = hd - Math.abs(dz);
+          if (penX < penZ) x = col.x + (dx >= 0 ? hw : -hw);
+          else z = col.z + (dz >= 0 ? hd : -hd);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    const bounds = (walkWorld.campus === 'qsh')
+      ? { x0: -1380, x1: 1650, z0: -1500, z1: 1080 }
+      : { x0: -310, x1: 310, z0: -260, z1: 260 };
+    x = Math.max(bounds.x0, Math.min(bounds.x1, x));
+    z = Math.max(bounds.z0, Math.min(bounds.z1, z));
+    return { x, z };
+  }
+
+  function updateWalkPlayer(dt) {
+    const riding = !!state.walk.bike;
+    const rainFactor = isRaining() ? 0.88 : 1.0;
+    const maxSpeed = (riding ? (state.keys['shift'] ? 13.5 : 8.0) : (state.keys['shift'] ? 8.5 : 3.8)) * rainFactor;
+    let fx = 0, fz = 0;
+    if (state.keys['w']) fz += 1;
+    if (state.keys['s']) fz -= 1;
+    if (state.keys['a']) fx -= 1;
+    if (state.keys['d']) fx += 1;
+    const moving = !!(fx || fz);
+    // 自行车有加速/滑行惯性，步行即停即走
+    if (riding) {
+      const targetSpeed = moving ? maxSpeed : 0;
+      state.walk.speed += (targetSpeed - state.walk.speed) * Math.min(1, dt * 2.2);
+      if (!moving && state.walk.speed < 0.15) state.walk.speed = 0;
+    } else {
+      state.walk.speed = moving ? maxSpeed : 0;
+    }
+    const coasting = riding && !moving && state.walk.speed > 0.05;
+    if (moving || coasting) {
+      let dirX, dirZ;
+      if (coasting) {
+        dirX = state.walk.dirX; dirZ = state.walk.dirZ;
+      } else {
+        const len = Math.hypot(fx, fz); fx /= len; fz /= len;
+        const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
+        // forward is -Z at yaw=0
+        dirX = fx * cos - fz * sin;
+        dirZ = fz * cos + fx * sin;
+        state.walk.dirX = dirX; state.walk.dirZ = dirZ;
+      }
+      const step = state.walk.speed * dt;
+      let nx = state.walk.x + dirX * step, nz = state.walk.z + dirZ * step;
+      // simple AABB collision against buildings
+      for (const col of walkWorld.colliders) {
+        const minX = col.x - col.hw - 0.5, maxX = col.x + col.hw + 0.5;
+        const minZ = col.z - col.hd - 0.5, maxZ = col.z + col.hd + 0.5;
+        if (nx > minX && nx < maxX && nz > minZ && nz < maxZ) {
+          if (Math.abs(nx - col.x) / (col.hw + 0.5) > Math.abs(nz - col.z) / (col.hd + 0.5)) nx = state.walk.x; else nz = state.walk.z;
+          if (riding) state.walk.speed *= 0.35;
+        }
+      }
+      const bounds = (walkWorld.campus === 'qsh')
+        ? { x0: -1380, x1: 1650, z0: -1500, z1: 1080 }
+        : { x0: -310, x1: 310, z0: -260, z1: 260 };
+      nx = Math.max(bounds.x0, Math.min(bounds.x1, nx));
+      nz = Math.max(bounds.z0, Math.min(bounds.z1, nz));
+      state.walk.x = nx; state.walk.z = nz;
+    }
+    // 体力：冲刺消耗，其余缓慢恢复
+    if (state.keys['shift'] && (moving || riding) && state.stamina > 0) {
+      state.stamina = Math.max(0, state.stamina - dt * (riding ? 1.5 : 3.0));
+    } else {
+      state.stamina = Math.min(100, state.stamina + dt * 2.0);
+    }
+    lifeStamina.textContent = Math.round(state.stamina);
+    // 附近建筑 → HUD（点到建筑矩形的最近距离），每帧刷新
+    {
+      let near = null, nearD = 1e9;
+      for (const col of walkWorld.colliders) {
+        const ox = Math.max(Math.abs(state.walk.x - col.x) - col.hw, 0);
+        const oz = Math.max(Math.abs(state.walk.z - col.z) - col.hd, 0);
+        const d = Math.hypot(ox, oz);
+        if (d < nearD) { nearD = d; near = col; }
+      }
+      state.walk.near = near && nearD < 14 ? near : null;
+      state.walk.nearDist = nearD;
+    }
+    updateNpcs(dt);
+    // bob and camera
+    const now = performance.now();
+    const bobAmp = riding ? 0.018 : (state.walk.speed > 4 ? 0.075 : 0.05);
+    state.walk.bob = state.walk.speed > 0.1 ? Math.sin(now / (riding ? 260 : 150)) * bobAmp : 0;
+    if (bikeRig) {
+      bikeRig.visible = riding;
+      if (riding) {
+        bikeRig.position.y = state.walk.bob * 0.8;
+        bikeRig.rotation.z = Math.sin(now / 520) * 0.02;
+        bikeRig.rotation.x = -state.walk.speed * 0.004;
+      }
+    }
+    camera.position.set(state.walk.x, (riding ? 1.62 : 1.7) + state.walk.bob, -state.walk.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = state.yaw;
+    camera.rotation.x = state.pitch;
+    camera.rotation.z = 0;
+  }
+
+  function updateVehicles(dt) {
+    const list = walkWorld.vehicles || [];
+    let near = null, nearD = 1e9;
+    const rainFactor = isRaining() ? 0.8 : 1;
+    for (const car of list) {
+      const u = car.userData;
+      if (!u || !u.route) continue;
+      const route = u.route;
+      const lane = u.lane === undefined ? 2.2 : u.lane;
+      const curPose = vehiclePose(route, u.along, u.dir, lane);
+      const maneuver = vehicleManeuver(route, u);
+      const moveAxis = Math.abs(curPose.fx) >= Math.abs(curPose.fz) ? 'ew' : 'ns';
+      // 判断前方路口灯色（按直行/左转分别取相位）与斑马线礼让
+      let stopReason = '';
+      const lights = (walkWorld.traffic && walkWorld.traffic.lights) || [];
+      for (const light of lights) {
+        const dx = light.jx - curPose.x, dz = light.jz - curPose.z;
+        const ahead = dx * curPose.fx + dz * curPose.fz;
+        const lateral = Math.abs(dx * (-curPose.fz) + dz * curPose.fx);
+        if (ahead <= 1 || ahead >= 16 || lateral >= 6.5) continue;
+        if (trafficPhase(light, 'ped') === 'green') { stopReason = 'pedestrian-phase'; break; }
+        const ph = trafficPhase(light, moveAxis, maneuver);
+        if (ph === 'red') { stopReason = 'red'; break; }
+        if (ph === 'yellow') { stopReason = 'yellow'; break; }
+        // 玩家在斑马线 4.5 m 内也会触发礼让
+        for (const crossing of (light.crossings || [{ x: light.x, z: light.z }])) {
+          const px = state.walk.x - crossing.x, pz = state.walk.z - crossing.z;
+          if (Math.hypot(px, pz) < 4.5) { u.yieldTimer = 1.2; break; }
+        }
+      }
+      if (u.yieldTimer > 0) { u.yieldTimer -= dt; stopReason = stopReason || 'pedestrian'; }
+      u.stopped = !!stopReason;
+      u.stopReason = stopReason;
+      u.maneuver = maneuver;
+      if (!stopReason) {
+        const step = dt * u.speed * rainFactor;
+        if (route.loop) {
+          u.along += step;
+          if (u.along >= route.total) u.along -= route.total;
+        } else {
+          u.along += u.dir * step;
+          if (u.along >= route.total) { u.along = route.total; u.dir = -1; }
+          else if (u.along <= 0) { u.along = 0; u.dir = 1; }
+        }
+      }
+      const pose = vehiclePose(route, u.along, u.dir, lane);
+      const bob = Math.sin(performance.now() / 260 + u.phase) * 0.015;
+      car.position.set(pose.x, stopReason ? 0 : bob, -pose.z);
+      // 平滑转向：当前朝向向目标折线方向逼近，路口自动拐弯
+      let dy = pose.yaw - car.rotation.y;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      car.rotation.y += dy * Math.min(1, dt * 5.5);
+      if (!stopReason) {
+        for (const wm of (u.wheels || [])) wm.rotation.x -= u.speed * rainFactor * dt / 0.34;
+      }
+      // 车辆与玩家碰撞：把玩家沿远离车辆方向推开
+      const gx = pose.x, gz = pose.z;
+      const dx = state.walk.x - gx, dz = state.walk.z - gz;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 3.0) {
+        const push = (3.0 - dist) || 1;
+        const nx = dist > 1e-4 ? dx / dist : 1, nz = dist > 1e-4 ? dz / dist : 0;
+        state.walk.x += nx * push; state.walk.z += nz * push;
+        if (state.walk.bike) state.walk.speed *= 0.4;
+        if (!state.walk._carCooldown || performance.now() - state.walk._carCooldown > 1500) {
+          state.walk._carCooldown = performance.now();
+          toast('注意车辆！按 WASD 避让'); state.mood = '紧张'; lifeMood.textContent = state.mood;
+        }
+      }
+      const dd = Math.hypot(state.walk.x - gx, state.walk.z - gz);
+      if (dd < nearD) { nearD = dd; near = car; }
+    }
+    state.walk.nearVehicle = near && nearD < 12 ? near : null;
+  }
+
+  function updateNpcs(dt) {
+    updateVehicles(dt);
+    const now = performance.now();
+    let nearby = 0, nearNpc = null, nearNpcD = 1e9;
+    const insideCount = {};
+    for (const npc of walkWorld.npcs) {
+      const u = npc.userData;
+      if (!u) continue;
+      let gx, gz, hidden = false;
+      if (u.kind === 'commuter') {
+        const clock = state.clock;
+        const plan = u.plan;
+        let idx = -1;
+        for (let k = 0; k < plan.length; k++) { if (plan[k].t <= clock) idx = k; else break; }
+        if (idx < 0) idx = plan.length - 1;   // 凌晨：沿用前一天最后一个状态
+        const leg = plan[idx];
+        const prev = plan[(idx - 1 + plan.length) % plan.length];
+        const legKey = idx + ':' + (leg.kind === 'inside' ? 'in' : 'go');
+        if (leg.kind === 'inside') {
+          const d = walkWorld.doors && walkWorld.doors[leg.b];
+          const sx = d ? d.sx : 0, sz = d ? d.sz : 0;
+          npc.visible = false;
+          npc.position.set(sx, -999, -sz);
+          gx = sx; gz = sz; hidden = true;
+          insideCount[leg.b] = (insideCount[leg.b] || 0) + 1;
+          if (u.legKey !== legKey) { u.legKey = legKey; u.path = null; }
+        } else {
+          const fromB = walkWorld.doors && walkWorld.doors[prev.b];
+          const toB = walkWorld.doors && walkWorld.doors[leg.b];
+          if (!fromB || !toB) { hidden = true; npc.visible = false; }
+          else {
+            if (u.legKey !== legKey || !u.path) {
+              u.legKey = legKey;
+              const rawPts = roadPath(walkWorld.data, fromB.sx, fromB.sz, toB.sx, toB.sz);
+              const lane = ((u.phase * 13) % 5 - 2) * 0.6;
+              const pts = rawPts.map((pt, pi) => {
+                if (pi === 0 || pi === rawPts.length - 1 || !lane) return pt;
+                const prev = rawPts[pi - 1], next = rawPts[Math.min(rawPts.length - 1, pi + 1)];
+                const dx = next[0] - prev[0], dz = next[1] - prev[1];
+                const len = Math.hypot(dx, dz) || 1;
+                return [pt[0] + (-dz / len) * lane, pt[1] + (dx / len) * lane];
+              });
+              let dist = 0;
+              for (let k = 1; k < pts.length; k++) dist += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+              const COMMUTER_SPEED = 8.0;   // m/s，校园尺度下步行感
+              const dur = Math.max(8, dist / COMMUTER_SPEED);
+              u.path = { pts, dist, dur, start: leg.t };
+              u.pauseTime = 0;
+            }
+            const elapsed = ((clock - u.path.start) + 1440) % 1440;
+            // 走到斑马线前若该方向是红灯/黄灯，停下等待（累计 pauseTime）
+            {
+              const probeDist = Math.min(u.path.dist, Math.max(0, (elapsed - (u.pauseTime || 0)) * 8.0) + 1.5);
+              let accP = 0, ppx = u.path.pts[0][0], ppz = u.path.pts[0][1], mdx = 0, mdz = 0;
+              for (let k = 1; k < u.path.pts.length; k++) {
+                const a0 = u.path.pts[k - 1], b0 = u.path.pts[k];
+                const segLen0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]);
+                if (probeDist <= accP + segLen0 || k === u.path.pts.length - 1) {
+                  const f0 = segLen0 > 1e-6 ? Math.max(0, Math.min(1, (probeDist - accP) / segLen0)) : 0;
+                  ppx = a0[0] + (b0[0] - a0[0]) * f0; ppz = a0[1] + (b0[1] - a0[1]) * f0;
+                  mdx = b0[0] - a0[0]; mdz = b0[1] - a0[1];
+                  break;
+                }
+                accP += segLen0;
+              }
+              const mlen = Math.hypot(mdx, mdz) || 1;
+              const moveAxis = Math.abs(mdx) >= Math.abs(mdz) ? 'ew' : 'ns';
+              let blocked = false;
+              const trLights = (walkWorld.traffic && walkWorld.traffic.lights) || [];
+              for (const light of trLights) {
+                for (const cross of (light.crossings || [])) {
+                  const ddx = cross.x - ppx, ddz = cross.z - ppz;
+                  const aheadN = ddx * (mdx / mlen) + ddz * (mdz / mlen);
+                  const lateralN = Math.abs(ddx * (-mdz / mlen) + ddz * (mdx / mlen));
+                  if (aheadN > -0.8 && aheadN < 3.0 && lateralN < 3.4) {
+                    // 过街用行人相位：全红期间行人才可通行
+                    const ph = trafficPhase(light, 'ped');
+                    if (ph !== 'green') { blocked = true; break; }
+                  }
+                }
+                if (blocked) break;
+              }
+              if (blocked) {
+                u.pauseTime = (u.pauseTime || 0) + dt;
+                u.waitingAtLight = true;
+              } else {
+                u.waitingAtLight = false;
+              }
+            }
+            const targetDist = Math.min(u.path.dist, Math.max(0, (elapsed - (u.pauseTime || 0))) * 8.0);
+            let acc = 0, px = u.path.pts[0][0], pz = u.path.pts[0][1], dirx = 0, dirz = 0;
+            for (let k = 1; k < u.path.pts.length; k++) {
+              const a = u.path.pts[k - 1], b2 = u.path.pts[k];
+              const segLen = Math.hypot(b2[0] - a[0], b2[1] - a[1]);
+              if (targetDist <= acc + segLen || k === u.path.pts.length - 1) {
+                const f = segLen > 1e-6 ? Math.max(0, Math.min(1, (targetDist - acc) / segLen)) : 0;
+                px = a[0] + (b2[0] - a[0]) * f; pz = a[1] + (b2[1] - a[1]) * f;
+                dirx = b2[0] - a[0]; dirz = b2[1] - a[1];
+                break;
+              }
+              acc += segLen;
+            }
+            gx = px; gz = pz;
+            npc.visible = true;
+            const stride = now / 175 + u.phase;
+            const paused = !!u.waitingAtLight;
+            npc.position.set(gx, paused ? 0 : Math.abs(Math.sin(stride)) * 0.055, -gz);
+            if (Math.abs(dirx) + Math.abs(dirz) > 1e-4) npc.rotation.y = Math.atan2(dirx, -dirz);
+            const swing = paused ? 0 : Math.sin(stride) * 0.65;
+            if (u.legs) { u.legs[0].rotation.x = swing; u.legs[1].rotation.x = -swing; }
+            if (u.arms) { u.arms[0].rotation.x = -swing * 0.8; u.arms[1].rotation.x = swing * 0.8; }
+          }
+        }
+      } else if (u.kind === 'idle') {
+        // 站立聊天：轻微呼吸晃动；有人靠近时转头看向玩家
+        npc.visible = true;
+        npc.position.y = Math.sin(now / 1000 + u.phase) * 0.02;
+        gx = u.home.x; gz = u.home.z;
+        const dx = state.walk.x - gx, dz = -state.walk.z - (-gz);
+        const d = Math.hypot(dx, dz);
+        npc.rotation.y = d < 7 ? Math.atan2(dx, dz) : u.face;
+        if (u.arms) {
+          u.arms[0].rotation.x = Math.sin(now / 800 + u.phase) * 0.12;
+          u.arms[1].rotation.x = -u.arms[0].rotation.x;
+        }
+      } else {
+        npc.visible = true;
+        if (u.wait > 0) {
+          u.wait -= dt;
+        } else {
+          u.t += u.dir * dt * u.speed * (isRaining() ? 0.75 : 1) / (u.len || 1);
+          if (u.t >= 1) {
+            u.t = 1; u.dir = -1;
+            u.wait = u.kind === 'bike' ? 0.3 : (Math.random() < 0.3 ? 1.2 + Math.random() * 2.2 : 0);
+          } else if (u.t <= 0) {
+            u.t = 0; u.dir = 1;
+            u.wait = u.kind === 'bike' ? 0.3 : (Math.random() < 0.3 ? 1.2 + Math.random() * 2.2 : 0);
+          }
+        }
+        gx = u.p.x1 + (u.p.x2 - u.p.x1) * u.t;
+        gz = u.p.z1 + (u.p.z2 - u.p.z1) * u.t;
+        const stride = now / (u.kind === 'bike' ? 170 : 240) + u.phase;
+        const active = u.wait <= 0;
+        npc.position.set(gx, u.kind === 'bike' ? 0 : (active ? Math.abs(Math.sin(stride)) * 0.045 : 0), -gz);
+        npc.rotation.y = Math.atan2(u.dir * (u.p.x2 - u.p.x1), u.dir * (-(u.p.z2 - u.p.z1)));
+        const swing = active ? Math.sin(stride) : 0;
+        if (u.legs) { u.legs[0].rotation.x = swing * 0.5; u.legs[1].rotation.x = -swing * 0.5; }
+        if (u.arms) { u.arms[0].rotation.x = -swing * 0.4; u.arms[1].rotation.x = swing * 0.4; }
+      }
+      if (hidden) continue;
+      const dState = Math.hypot(state.walk.x - gx, state.walk.z - gz);
+      if (dState < 14) nearby++;
+      if (dState < nearNpcD) { nearNpcD = dState; nearNpc = npc; }
+    }
+    state.walk.npcNear = nearNpc && nearNpcD < 3.4 ? nearNpc : null;
+    state.walk.insideCount = insideCount;
+    if (lifeFriends) lifeFriends.textContent = nearby;
+  }
+
+  function applyActiveWalkWorld(key) {
+    for (const k of Object.keys(WALK_WORLDS)) WALK_WORLDS[k].group.visible = (k === key);
+    const w = WALK_WORLDS[key];
+    if (!w) return;
+    walkWorld.group = w.group; walkWorld.buildings = w.buildings; walkWorld.colliders = w.colliders;
+    walkWorld.npcs = w.npcs; walkWorld.roads = w.roads; walkWorld.data = w.data; walkWorld.campus = key;
+    walkWorld.sun = w.sun; walkWorld.ambient = w.ambient; walkWorld.groundMat = w.groundMat;
+    walkWorld.doors = w.doors || {};
+    walkWorld.roadMat = w.roadMat || null;
+    walkWorld.puddles = w.puddles || [];
+    walkWorld.vehicles = w.vehicles || [];
+    walkWorld.facadeMats = w.facadeMats || [];
+    applyFacadeLights();
+    walkWorld.traffic = w.traffic || null;
+    applyVehicleLights();
+  }
+
+  function createBikeRig() {
+    const g = new THREE.Group();
+    const metal = new THREE.MeshLambertMaterial({ color: 0x4a505c });
+    const accent = new THREE.MeshLambertMaterial({ color: 0xd9a441 });
+    const dark = new THREE.MeshLambertMaterial({ color: 0x23272e });
+    // 车把横杆（置于镜头前下方）
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 10), metal);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, -0.34, -0.52);
+    g.add(bar);
+    for (const sx of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.1, 10), dark);
+      grip.rotation.z = Math.PI / 2;
+      grip.position.set(sx * 0.3, -0.34, -0.52);
+      g.add(grip);
+    }
+    // 立管
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.3, 8), metal);
+    stem.position.set(0, -0.48, -0.52);
+    g.add(stem);
+    // 车头篮
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.26), new THREE.MeshLambertMaterial({ color: 0x9a8f7a }));
+    basket.position.set(0, -0.52, -0.72);
+    g.add(basket);
+    const basketTrim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 0.28), accent);
+    basketTrim.position.set(0, -0.41, -0.72);
+    g.add(basketTrim);
+    // 车铃
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), accent);
+    bell.position.set(0.18, -0.305, -0.52);
+    g.add(bell);
+    g.visible = false;
+    g.userData = { bell };
+    return g;
+  }
+
+  function toggleBike() {
+    if (state.mode !== 'walk') { toast('先按 M 进入连续步行模式，再按 B 骑自行车'); return; }
+    if (state.interior && state.interior.active) { toast('室内不能骑车，按 F 出楼'); return; }
+    state.walk.bike = !state.walk.bike;
+    state.walk.speed = state.walk.bike ? 0.8 : 0;
+    if (bikeRig) bikeRig.visible = state.walk.bike;
+    if (lifeMove) lifeMove.textContent = state.walk.bike ? '骑自行车' : '步行';
+    toast(state.walk.bike ? '骑上自行车 · 最高 8 m/s，Shift 加速到 13.5 m/s' : '停好自行车，开始步行');
+  }
+
+  let modeSwitching = false;
+  async function toggleMode() {
+    if (modeSwitching) return;
+    if (state.interior && state.interior.active) { exitInterior(); return; }
+    if (state.mode === 'pano') {
+      modeSwitching = true;
+      state.mode = 'walk';
+      document.body.classList.add('walkMode');
+      document.getElementById('groundNav').style.display = 'flex';
+      placeMode.textContent = '连续步行模式：WASD 移动，鼠标环顾，按 E 进入附近建筑';
+      toast('构建校园场景…');
+      let built = null;
+      let failed = false;
+      try { built = await ensureWalkWorld(state.campus); } catch (e) { failed = true; } finally { modeSwitching = false; }
+      if (failed || !built) {
+        // 构建失败或切换过程中状态已变：恢复全景，避免停在黑屏
+        if (state.mode === 'walk') {
+          state.mode = 'pano';
+          document.body.classList.remove('walkMode');
+          document.getElementById('groundNav').style.display = 'none';
+          scene.background = panoTex || null;
+          enterScene(state.sceneId, { keepView: true });
+        }
+        if (failed) toast('校园场景加载失败，检查 serve.cjs 是否在运行');
+        return;
+      }
+      if (state.mode !== 'walk') return;
+      if (built.campus && built.campus !== state.campus) return;
+      applyActiveWalkWorld(state.campus);
+      if (panoSphere) panoSphere.visible = false;
+      if (mesh) mesh.visible = false;
+      scene.background = new THREE.Color(0x9db7cf);
+      camera.far = 5000; camera.updateProjectionMatrix();
+      const cur = currentScene();
+      let sx, sz;
+      if (cur && cur.x !== undefined) { sx = cur.x; sz = cur.y; }
+      else { sx = 0; sz = 0; }
+      const safe = resolveSafeSpawn(sx, sz);
+      state.walk.x = safe.x; state.walk.z = safe.z;
+      state.walk.yaw = state.yaw; state.walk.near = null; state.walk.speed = 0; state.walk.bike = false; state.walk.npcNear = null;
+      if (bikeRig) bikeRig.visible = false;
+      applyEnvironment(true);
+      toast('进入连续步行模式');
+    } else {
+      if (walkWorld.group) walkWorld.group.visible = false;
+      if (panoSphere) panoSphere.visible = false;
+      if (mesh) mesh.visible = false;
+      state.mode = 'pano';
+      state.walk.bike = false; state.walk.speed = 0;
+      scene.fog = null;
+      if (rainLines) rainLines.visible = false;
+      if (bikeRig) bikeRig.visible = false;
+      document.body.classList.remove('walkMode');
+      document.getElementById('groundNav').style.display = 'none';
+      placeMode.textContent = '点击画面并拖动鼠标环顾';
+      if (walkWorld.group) walkWorld.group.visible = false;
+      if (panoSphere) panoSphere.visible = false;
+      if (mesh) mesh.visible = false;
+      scene.background = panoTex || null;
+      enterScene(state.sceneId, { keepView: true });
+      toast('返回全景模式');
+    }
+  }
+
+  function togglePanel() {
+    panel.classList.toggle('hidden');
+    updatePanel();
+  }
+
+  function updatePanel() {
+    if (panel.classList.contains('hidden')) return;
+    const activeTab = panel.querySelector('.tab.on')?.dataset.tab || 'grid';
+    const arr = campusScenes(state.campus);
+    panelBody.innerHTML = '';
+    if (activeTab === 'grid') {
+      const list = document.createElement('div');
+      list.className = 'list';
+      for (const s of arr) {
+        const item = document.createElement('div');
+        item.className = 'sceneItem' + (String(s.id) === String(state.sceneId) ? ' on' : '');
+        item.innerHTML = (s.thumbUrl ? '<img src="' + s.thumbUrl + '" loading="lazy" alt="">' : '') + '<span>' + s.name + '</span>';
+        item.addEventListener('click', () => enterScene(s.id));
+        list.appendChild(item);
+      }
+      panelBody.appendChild(list);
+    } else {
+      const cur = currentScene();
+      const box = document.createElement('div');
+      box.className = 'list';
+      for (const l of (cur.links || [])) {
+        const t = findScene(state.campus, l.targetId);
+        if (!t) continue;
+        const item = document.createElement('div');
+        item.className = 'sceneItem';
+        item.innerHTML = (t.thumbUrl ? '<img src="' + t.thumbUrl + '" loading="lazy" alt="">' : '') + '<span>' + t.name + '</span>';
+        item.addEventListener('click', () => enterScene(t.id));
+        box.appendChild(item);
+      }
+      if (!box.children.length) box.innerHTML = '<div style="font-size:12px;color:var(--dim);padding:8px;">当前场景没有直达点位</div>';
+      panelBody.appendChild(box);
+    }
+  }
+
+  panel.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+    panel.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === tab));
+    updatePanel();
+  }));
+
+  const TASK_CHAIN = [
+    { id: 'wake', title: '到校报到', desc: '到校门（沙河：南校门/西门；清水河：南门/西门）报到打卡。', type: 'visit', scenes: ['南校门', '西门', '南门', '南门第一路口', '清水河校区西门', '南二门'], done: false },
+    { id: 'class', title: '上午第一节课', desc: '在课表对应的教学楼里上课（看今日课程栏的教室）。', type: 'building', interact: 'teaching', done: false },
+    { id: 'lunch', title: '食堂吃午饭', desc: '中午到食堂吃一顿饭。', type: 'building', interact: 'canteen', done: false },
+    { id: 'library', title: '图书馆自习', desc: '到图书馆自习一小时。', type: 'building', interact: 'library', done: false },
+    { id: 'sport', title: '傍晚运动', desc: '到体育场或运动场跑两圈。', type: 'building', interact: 'sport', done: false },
+    { id: 'dorm', title: '回宿舍休息', desc: '回宿舍休息一下，结束今天的校园生活。', type: 'building', interact: 'dorm', done: false }
+  ];
+  const SCHEDULE = {
+    shahe: [
+      { from: 8 * 60, to: 9 * 60 + 40, name: '软件工程导论', room: '第二教学楼 B204', building: '第二教学楼' },
+      { from: 10 * 60, to: 11 * 60 + 40, name: '高等数学', room: '逸夫楼 A101', building: '逸夫楼' },
+      { from: 14 * 60, to: 15 * 60 + 40, name: '程序设计基础', room: '信软大厦 A302', building: '信软大厦' },
+      { from: 16 * 60, to: 17 * 60 + 40, name: '大学英语', room: '通信楼 C305', building: '通信楼' }
+    ],
+    qsh: [
+      { from: 8 * 60, to: 9 * 60 + 40, name: '软件工程导论', room: '品学楼 A101', building: '品学楼' },
+      { from: 10 * 60, to: 11 * 60 + 40, name: '高等数学', room: '基础教学楼B区 B204', building: '基础教学楼B区' },
+      { from: 14 * 60, to: 15 * 60 + 40, name: '程序设计基础', room: '基础实验楼 E302', building: '基础实验楼' },
+      { from: 16 * 60, to: 17 * 60 + 40, name: '大学英语', room: '立人楼 C305', building: '立人楼' }
+    ]
+  };
+  function scheduleOf(campus) { return SCHEDULE[campus || state.campus] || SCHEDULE.shahe; }
+  function currentSchedule() {
+    const list = scheduleOf(state.campus);
+    const m = state.clock;
+    const inClass = list.find(s => m >= s.from && m <= s.to);
+    if (inClass) return Object.assign({ now: true }, inClass);
+    const next = list.find(s => s.from > m);
+    if (next) return Object.assign({ now: false }, next);
+    // 晚自习后：返回明天第一节课
+    return Object.assign({ now: false, tomorrow: true }, list[0]);
+  }
+  function fmtTime(mins) { return String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0'); }
+  function refreshScheduleHud() {
+    const s = currentSchedule();
+    const el = document.getElementById('lifeClass');
+    if (el) el.textContent = (s.now ? '上课中 · ' : s.tomorrow ? '明早 · ' : '下一节 · ') + s.name + ' ' + fmtTime(s.from) + ' · ' + s.room;
+  }
+  // 当前教室对应到步行世界里哪栋楼（用于判定「正在上课的教学楼」）
+  function currentClassBuilding() {
+    const s = currentSchedule();
+    if (!s || !s.building) return null;
+    const list = walkWorld.colliders || [];
+    return list.find(c => c.name === s.building) || null;
+  }
+  function isInClassNow() {
+    const list = scheduleOf(state.campus);
+    return list.some(s => state.clock >= s.from && state.clock <= s.to);
+  }
+  function completeTask(pred) {
+    // 任意未完成任务只要条件命中就补记，避免先去食堂/自习再回校门时任务链死锁
+    let changed = false;
+    for (const t of TASK_CHAIN) {
+      if (!t.done && pred(t)) { t.done = true; showToastTask(t); changed = true; }
+    }
+    if (changed) { updateTaskHud(); saveProgress(); }
+  }
+  function showToastTask(t) {
+    const next = TASK_CHAIN.find(x => !x.done);
+    const div = document.createElement('div');
+    div.style.cssText = 'position:fixed;left:50%;top:60px;transform:translateX(-50%);background:rgba(12,18,28,.92);border:1px solid #d9a441;border-radius:10px;padding:10px 18px;color:#ffe7ae;font-size:13px;z-index:40;';
+    div.textContent = '✓ 完成任务：' + t.title + (next ? '    下一项：' + next.title : '    今日任务全部完成！');
+    document.body.appendChild(div);
+    setTimeout(() => div.remove(), 3500);
+  }
+  function updateTaskHud() {
+    const next = TASK_CHAIN.find(x => !x.done);
+    const hidden = document.getElementById('taskList');
+    if (hidden) {
+      hidden.innerHTML = TASK_CHAIN.map(t => '<div style="font-size:12px;padding:4px 0;color:' + (t.done ? '#7ed6a0' : '#cbd5e6') + ';">' + (t.done ? '✓ ' : '○ ') + t.title + '</div>').join('')
+        + '<div style="font-size:11px;color:#8ea0b8;margin-top:8px;line-height:1.7;">下一步：' + (next ? next.desc : '今天全部完成，可以自由逛校园了。') + '</div>';
+    }
+  }
+  function onBuildingInteract(type, detail, scheduleMatches) {
+    let msg = '';
+    if (type === 'teaching') {
+      // 只有当前时间段 + 当前课表对应教学楼才推进「上午第一节课」任务与学分
+      if (scheduleMatches) {
+        completeTask(t => (t.type === 'building' && t.interact === 'teaching') || (t.type === 'visit' && t.scenes && t.scenes.includes(detail)));
+        state.study = Math.min(100, state.study + 10);
+        msg = '正在上「' + currentSchedule().name + '」';
+      } else if (isInClassNow()) {
+        msg = '现在是「' + currentSchedule().name + '」，教室在 ' + currentSchedule().room + '，这里不是当前教室';
+      } else {
+        msg = '现在没有课；下节课 · ' + currentSchedule().name + ' ' + fmtTime(currentSchedule().from) + ' ' + currentSchedule().room;
+      }
+    } else {
+      completeTask(t => (t.type === 'building' && t.interact === type) || (t.type === 'visit' && t.scenes && t.scenes.includes(detail)));
+    }
+    refreshScheduleHud();
+    updateTaskHud();
+    return msg;
+  }
+
+  function talkToNpc(npc) {
+    const u = npc.userData;
+    const line = STUDENT_LINES[Math.floor(Math.random() * STUDENT_LINES.length)];
+    const tag = u.kind === 'bike' ? '骑车路过' : u.kind === 'idle' ? '站在路边聊天' : u.kind === 'commuter' ? (u.waitingAtLight ? '在路口等行人绿灯' : '正赶着去下一栋楼') : '正要去上课';
+    openModal(u.name, '<div style="color:#f0d9a8;font-size:12px;margin-bottom:6px;">' + tag + '</div>' + line + '<div style="color:#8ea0b8;font-size:12px;margin-top:8px;">点头打了个招呼，心情 +1。</div>');
+    state.mood = '轻松';
+    lifeMood.textContent = state.mood;
+    state.stamina = Math.min(100, state.stamina + 2);
+    lifeStamina.textContent = Math.round(state.stamina);
+  }
+
+  function interact() {
+    if (state.mode !== 'walk') { toast('切换到贴图行走模式（M）后再互动'); return; }
+    if (state.interior && state.interior.active) { interactInterior(); return; }
+    if (state.walk && state.walk.npcNear) { talkToNpc(state.walk.npcNear); return; }
+    if (state.walk && state.walk.nearVehicle && state.walk.nearVehicle.userData) {
+      const vu = state.walk.nearVehicle.userData;
+      openModal(vu.name || '机动车', '校园车辆正在沿道路行驶，注意避让。车辆会按天气减速～');
+      return;
+    }
+    if (state.walk && state.walk.near) {
+      const b = state.walk.near;
+      openBuilding(b);
+      return;
+    }
+    const cur = currentScene();
+    const spots = [];
+    if (/图书馆/.test(cur.name)) spots.push({ title: '图书馆 · 自习', text: '找了个靠窗的位置坐下，安静看了一小时书。专注 +1，体力 -5。' });
+    if (/食堂|餐厅/.test(cur.name)) spots.push({ title: '食堂 · 吃饭', text: '在窗口打了一份冒菜和米饭。能量 +20，心情变好。' });
+    if (/宿舍/.test(cur.name)) spots.push({ title: '宿舍 · 休息', text: '回宿舍躺了一会儿，刷了会手机。体力 +30。' });
+    if (/足球场|篮球场|体育馆|游泳/.test(cur.name)) spots.push({ title: '运动场 · 锻炼', text: '绕着场地跑了两圈。体力 -15，心情 +10。' });
+    if (/教学楼|逸夫楼|信软|微固|科研楼/.test(cur.name)) spots.push({ title: '教学楼 · 上课', text: '在教室里听了一节课，记了点笔记。学分进度 +1。' });
+    if (!spots.length) spots.push({ title: '校园一瞥', text: '在校园里走了走，感受了一下成电的氛围。' });
+    const spot = spots[0];
+    openModal(spot.title, spot.text);
+    if (/吃饭/.test(spot.title)) { state.stamina = Math.min(100, state.stamina + 20); state.mood = '满足'; lifeMood.textContent = '满足'; }
+    if (/休息/.test(spot.title)) { state.stamina = Math.min(100, state.stamina + 30); state.mood = '放松'; lifeMood.textContent = '放松'; }
+    if (/锻炼/.test(spot.title)) { state.stamina = Math.max(0, state.stamina - 15); state.mood = '精神'; lifeMood.textContent = '精神'; }
+    if (/自习/.test(spot.title)) { state.stamina = Math.max(0, state.stamina - 5); state.mood = '专注'; lifeMood.textContent = '专注'; }
+    if (/上课/.test(spot.title)) { state.study = Math.min(100, state.study + 1); state.mood = '上课中'; lifeMood.textContent = '上课中'; }
+    lifeStamina.textContent = Math.round(state.stamina);
+    saveProgress();
+  }
+
+  function openBuilding(col) {
+    const b = walkWorld.buildings.find(x => x.userData && x.userData.name === col.name) || null;
+    const ud = b ? b.userData : { name: col.name, scene: col.scene };
+    const sceneMap = {
+      '主楼': '主楼', '图书馆': '图书馆门前', '一食堂（风华餐厅）': '一食堂（风华餐厅、万友餐厅）外',
+      '二食堂（阳光餐厅）': '二食堂（阳光餐厅）外', '学生宿舍12栋': '学生宿舍12栋外', '第二教学楼': '第二教学楼',
+      '逸夫楼': '逸夫楼前', '信软大厦': '信软大厦旁', '微固楼': '微固楼旁', '科研楼': '科研楼旁',
+      '通信楼': '通信楼对面', '第四教学楼': '第四教学楼外', '体育场': '足球场'
+    };
+    const sceneName = ud.scene || sceneMap[ud.name] || col.scene;
+    const target = campusScenes(state.campus).find(s => s.name === sceneName);
+    if (target) {
+      const titleMap = { library: '图书馆 · 自习', canteen: '食堂 · 吃饭', dorm: '宿舍 · 休息', sport: '运动场 · 锻炼', teaching: '教学楼 · 上课' };
+      const textMap = {
+        library: '找了个靠窗的位置坐下，安静看了一小时书。专注 +1，体力 -5。',
+        canteen: '在窗口打了一份冒菜和米饭。能量 +20，心情变好。',
+        dorm: '回宿舍躺了一会儿，刷了会手机。体力 +30。',
+        sport: '绕着场地跑了两圈。体力 -15，心情 +10。',
+        teaching: '在教室里听了一节课，记了点笔记。学分进度 +1。'
+      };
+      const type = ud.interact || col.interact || 'teaching';
+      // 上课判定：只有当前课表对应的教学楼（且处于上课时间段内）才计入学分/完成上课任务
+      const sched = currentSchedule();
+      const inTeaching = type === 'teaching';
+      const scheduleMatches = inTeaching && isInClassNow() && sched && ud.name && (ud.name === sched.building || ud.name.indexOf(sched.building) >= 0 || sched.building.indexOf(ud.name) >= 0);
+      if (type === 'canteen') { state.stamina = Math.min(100, state.stamina + 20); state.mood = '满足'; }
+      if (type === 'dorm') { state.stamina = Math.min(100, state.stamina + 30); state.mood = '放松'; }
+      if (type === 'sport') { state.stamina = Math.max(0, state.stamina - 15); state.mood = '精神'; }
+      if (type === 'library') { state.stamina = Math.max(0, state.stamina - 5); state.mood = '专注'; }
+      if (type === 'teaching') { state.mood = scheduleMatches ? '上课中' : '路过'; }
+      if (type === 'activity') { state.mood = '社交中'; }
+      lifeMood.textContent = state.mood;
+      // 宿舍：若今天其余任务都已完成，睡觉进入下一天（清晨 7 点、任务刷新）
+      const endsDay = type === 'dorm' && TASK_CHAIN.every(t => t.done || t.id === 'dorm');
+      const scheduleMsg = onBuildingInteract(type, ud.name, scheduleMatches);
+      let dayMsg = '';
+      if (endsDay) {
+        state.day += 1;
+        state.clock = 7 * 60;
+        TASK_CHAIN.forEach(t => { t.done = false; });
+        updateTaskHud();
+        refreshScheduleHud();
+        saveProgress();
+        dayMsg = ' · 第 ' + state.day + ' 天开始，任务已刷新';
+      }
+      lifeStamina.textContent = Math.round(state.stamina);
+      // stop walking, enter panorama at that building
+      state.walk.bike = false; state.walk.speed = 0;
+      if (bikeRig) bikeRig.visible = false;
+      document.body.classList.remove('walkMode');
+      document.getElementById('groundNav').style.display = 'none';
+      state.mode = 'pano';
+      if (walkWorld.group) walkWorld.group.visible = false;
+      if (mesh) mesh.visible = false;
+      placeMode.textContent = '点击画面并拖动鼠标环顾';
+      enterScene(target.id);
+      toast('进入 ' + ud.name + ' · ' + titleMap[type] + (inTeaching && scheduleMsg ? ' · ' + scheduleMsg : '') + dayMsg);
+      return;
+    }
+    openModal(ud.name, '这里还没有接入全景场景。');
+  }
+
+  function openModal(title, html) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = '<div style="font-size:13px;line-height:1.8;color:#cbd5e6;">' + html + '</div>';
+    document.getElementById('modal').classList.add('show');
+  }
+
+  function drawMinimap() {
+    const w = minimap.width, h = minimap.height;
+    mapCtx.clearRect(0, 0, w, h);
+    mapCtx.fillStyle = 'rgba(14,18,28,.92)'; mapCtx.fillRect(0, 0, w, h);
+    if (state.interior && state.interior.active) { drawInteriorMinimap(w, h); return; }
+    const cur = currentScene();
+    const arr = campusScenes(state.campus);
+    const hasGeo = arr.some(s => s.x !== undefined);
+    const cx = w / 2, cy = h / 2;
+    let pos = new Map();
+    function geoToMap(x, z) {
+      const scale = state.campus === 'qsh' ? 0.085 : 0.62;
+      const offx = state.campus === 'qsh' ? 120 : 0;
+      const offz = state.campus === 'qsh' ? 180 : 0;
+      return [cx + (x - offx) * scale, cy - (z - offz) * scale];
+    }
+    if (hasGeo) {
+      // terrain grid + roads from walk world if loaded
+      mapCtx.strokeStyle = 'rgba(255,255,255,.06)'; mapCtx.lineWidth = 1;
+      const gx0 = state.campus === 'qsh' ? -1300 : -300, gx1 = state.campus === 'qsh' ? 1600 : 300;
+      const gz0 = state.campus === 'qsh' ? -1400 : -240, gz1 = state.campus === 'qsh' ? 1000 : 240;
+      const step = state.campus === 'qsh' ? 300 : 60;
+      for (let i = gx0; i <= gx1; i += step) {
+        const a = geoToMap(i, gz0), b = geoToMap(i, gz1);
+        mapCtx.beginPath(); mapCtx.moveTo(a[0], a[1]); mapCtx.lineTo(b[0], b[1]); mapCtx.stroke();
+        const c1 = geoToMap(gx0, i), d = geoToMap(gx1, i);
+        if (i >= gz0 && i <= gz1) { mapCtx.beginPath(); mapCtx.moveTo(c1[0], c1[1]); mapCtx.lineTo(d[0], d[1]); mapCtx.stroke(); }
+      }
+      const mw = (WALK_WORLDS[state.campus] && WALK_WORLDS[state.campus].group) ? WALK_WORLDS[state.campus] : null;
+      if (mw && mw.roads) {
+        mapCtx.strokeStyle = 'rgba(80,86,98,.9)';
+        mapCtx.lineWidth = 6;
+        for (const r of mw.roads) {
+          const a = geoToMap(r.x1, r.z1), b = geoToMap(r.x2, r.z2);
+          mapCtx.beginPath(); mapCtx.moveTo(a[0], a[1]); mapCtx.lineTo(b[0], b[1]); mapCtx.stroke();
+        }
+      }
+      if (mw) {
+        for (const npc of (mw.npcs || [])) {
+          if (!npc.visible || !npc.userData) continue;
+          const p = geoToMap(npc.position.x, -npc.position.z);
+          mapCtx.fillStyle = npc.userData.kind === 'commuter' ? 'rgba(126,214,160,.9)' : 'rgba(140,180,240,.7)';
+          mapCtx.beginPath(); mapCtx.arc(p[0], p[1], 1.8, 0, Math.PI * 2); mapCtx.fill();
+        }
+        for (const col of mw.colliders) {
+          const p = geoToMap(col.x, col.z);
+          const ms = state.campus === 'qsh' ? 0.085 : 0.62;
+          const bw = Math.max(6, col.hw * 2 * ms), bh = Math.max(6, col.hd * 2 * ms);
+          mapCtx.fillStyle = 'rgba(120,110,95,.75)';
+          mapCtx.fillRect(p[0] - bw / 2, p[1] - bh / 2, bw, bh);
+        }
+      }
+      arr.forEach(s => { if (s.x !== undefined) pos.set(s.id, geoToMap(s.x, s.y)); });
+    } else {
+      const n = arr.length, Rr = w * 0.38;
+      arr.forEach((s, i) => {
+        const ang = (i / n) * Math.PI * 2;
+        const rr = Rr * (0.72 + 0.28 * ((i * 37) % 10) / 10);
+        pos.set(s.id, [cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr]);
+      });
+    }
+    if (cur) {
+      for (const l of (cur.links || [])) {
+        const a = pos.get(cur.id), b = pos.get(l.targetId);
+        if (!a || !b) continue;
+        mapCtx.strokeStyle = 'rgba(217,164,65,.45)'; mapCtx.lineWidth = 2;
+        mapCtx.beginPath(); mapCtx.moveTo(a[0], a[1]); mapCtx.lineTo(b[0], b[1]); mapCtx.stroke();
+      }
+    }
+    arr.forEach(s => {
+      const p = pos.get(s.id);
+      if (!p) return;
+      const isCur = cur && String(s.id) === String(cur.id);
+      mapCtx.fillStyle = isCur ? '#ffd27a' : 'rgba(150,170,200,.7)';
+      mapCtx.beginPath(); mapCtx.arc(p[0], p[1], isCur ? 6 : 3.5, 0, Math.PI * 2); mapCtx.fill();
+    });
+    // player marker
+    let px, py, yaw;
+    if (state.mode === 'walk') {
+      const p = hasGeo ? geoToMap(state.walk.x, state.walk.z) : [cx, cy];
+      px = p[0]; py = p[1]; yaw = state.yaw;
+    } else if (cur && pos.get(cur.id)) {
+      const p = pos.get(cur.id); px = p[0]; py = p[1]; yaw = state.yaw;
+    }
+    if (px !== undefined) {
+      const fx = -Math.sin(yaw), fy = -Math.cos(yaw);
+      mapCtx.fillStyle = '#ffffff';
+      mapCtx.beginPath(); mapCtx.arc(px, py, 4, 0, Math.PI * 2); mapCtx.fill();
+      mapCtx.strokeStyle = '#ffffff'; mapCtx.lineWidth = 2;
+      mapCtx.beginPath(); mapCtx.moveTo(px, py); mapCtx.lineTo(px + fx * 16, py + fy * 16); mapCtx.stroke();
+    }
+    mapCtx.fillStyle = 'rgba(255,255,255,.8)'; mapCtx.font = '17px sans-serif';
+    mapCtx.fillText(state.mode === 'walk' ? '连续步行模式' : (cur ? cur.name : ''), 12, 24);
+    mapCtx.fillStyle = 'rgba(255,255,255,.4)'; mapCtx.font = '12px sans-serif';
+    mapCtx.fillText(CAMPUS_NAME[state.campus] + ' · ' + (hasGeo ? '真实点位坐标' : '示意分布'), 12, h - 12);
+  }
+
+  function syncModeButton() {
+    const b = document.getElementById('btnToggleMode');
+    if (!b) return;
+    const label = state.mode === 'pano' ? '贴图行走模式' : '返回全景模式';
+    if (b.textContent !== label) b.textContent = label;
+  }
+  function tick(dt) {
+    syncModeButton();
+    if (state.mode === 'walk' && state.interior && state.interior.active) {
+      updateInteriorPlayer(dt);
+    } else if (state.mode === 'walk' && walkWorld.group) {
+      updateWalkPlayer(dt);
+      updateRain(dt);
+    }
+    if (state.mode === 'walk' && walkWorld.group && !(state.interior && state.interior.active)) {
+      const npcNear = state.walk.npcNear;
+      const near = state.walk.near;
+      if (npcNear) {
+        placeName.textContent = '▲ 按 E 和 ' + (npcNear.userData.name || '同学') + ' 打招呼';
+        lifePlace.textContent = npcNear.userData.name || '校园里';
+      } else if (near) {
+        const inCount = (state.walk.insideCount && state.walk.insideCount[near.name]) || 0;
+        placeName.textContent = '▲ 按 E 进入 ' + near.name + (inCount > 0 ? '（楼内 ' + inCount + ' 人）' : '');
+        lifePlace.textContent = near.name + (inCount > 0 ? ' · 楼内 ' + inCount + ' 人' : '');
+      } else {
+        placeName.textContent = CAMPUS_NAME[state.campus];
+        lifePlace.textContent = CAMPUS_NAME[state.campus];
+      }
+      const envTag = (isRaining() ? '雨天' : (env.phase === 'night' || env.phase === 'night2' ? '夜晚' : '')) + (isRaining() || env.phase === 'night' || env.phase === 'night2' ? ' · ' : '');
+      placeMode.textContent = envTag + (state.walk.bike
+        ? '连续步行模式 · 骑自行车中（B 下车，Shift 加速）'
+        : '连续步行模式 · 靠近建筑按 E 进入 · F 进楼 · B 骑车');
+      if (state.walk.nearVehicle && !npcNear && !near) {
+        placeName.textContent = '车辆通行 · ' + (state.walk.nearVehicle.userData.name || '机动车');
+        lifePlace.textContent = state.walk.nearVehicle.userData.name || '校园道路';
+      }
+      if (lifeMove) lifeMove.textContent = state.walk.bike ? '骑自行车' : '步行';
+    } else if (lifeMove) {
+      lifeMove.textContent = '全景';
+    }
+    // clock: 1 real second = 1 campus minute
+    state.clock = (state.clock + dt) % (24 * 60);
+    updateTrafficLights();
+    // 昼夜/天气随校园时间与天气状态刷新（内部有 phaseKey 缓存，不会每帧重建）
+    const prevPhase = env.phase;
+    applyEnvironment(false);
+    if (env.phase !== prevPhase) refreshScheduleHud();
+    const hh = String(Math.floor(state.clock / 60)).padStart(2, '0');
+    const mm = String(Math.floor(state.clock % 60)).padStart(2, '0');
+    clockEl.textContent = '第' + state.day + '天 ' + hh + ':' + mm;
+    const minuteKey = Math.floor(state.clock);
+    if (state._lastScheduleMin !== minuteKey) {
+      state._lastScheduleMin = minuteKey;
+      refreshScheduleHud();
+    }
+  }
+
+  function animate(now) {
+    const dt = Math.min(0.05, (now - state.lastFrame) / 1000 || 0);
+    state.lastFrame = now;
+    tick(dt);
+    updateCamera();
+    updateHotspotPositions();
+    if (renderer) renderer.render(scene, camera);
+    state.frames++;
+    if (now - state.fpsTime > 1000) {
+      fpsEl.textContent = state.frames;
+      state.frames = 0; state.fpsTime = now;
+      drawMinimap();
+    }
+    requestAnimationFrame(animate);
+  }
+
+  window.__campusApp = { state, enterScene: (id) => enterScene(id), getScene: () => currentScene(), toggleMode: () => toggleMode(), toggleBike, tasks: TASK_CHAIN, completeTask, refreshScheduleHud, saveProgress, resetProgress, getWalk: () => walkWorld, getWalkWorlds: () => WALK_WORLDS, getBikeRig: () => bikeRig, toggleWeather, applyEnvironment, getEnv: () => env, currentSchedule, refreshScheduleHud, roadPath, buildCommuterPlan, getRain: () => rainLines, toggleInterior, enterInterior, exitInterior, changeInteriorFloor, interactInterior, getInterior: () => state.interior, getInteriorRoot: () => interiorRoot, getVehicles: () => walkWorld.vehicles || [], createVehicleModel, buildRoadGraph, pickVehicleRoute, vehiclePose, applyVehicleLights, vehicleLightsOn, trafficPhase, getTraffic: () => walkWorld.traffic, TRAFFIC_CYCLE, vehiclePose, vehicleManeuver, PHASE_EW_START, PED_PHASE_START };
+
+  function ensureTaskPanel() {
+    if (document.getElementById('taskPanel')) return;
+    const div = document.createElement('div');
+    div.id = 'taskPanel';
+    div.style.cssText = 'position:fixed;left:16px;top:176px;width:270px;z-index:10;background:rgba(14,18,28,.82);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;color:#e8ecf4;font-family:"Microsoft YaHei",sans-serif;';
+    div.innerHTML = '<div style="font-size:13px;color:#f0d9a8;font-weight:bold;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">大一第一周 · 任务链 <span style="font-size:11px;color:#8ea0b8;">[J 开关]</span><button id="resetProgress" style="background:transparent;border:1px solid rgba(255,255,255,.18);color:#9fb0c8;border-radius:5px;font-size:11px;padding:1px 6px;cursor:pointer;">重置</button></div><div id="taskList"></div>';
+    document.body.appendChild(div);
+    document.getElementById('resetProgress').addEventListener('click', resetProgress);
+    positionTaskPanel();
+    window.addEventListener('resize', positionTaskPanel);
+    updateTaskHud();
+  }
+  function positionTaskPanel() {
+    const p = document.getElementById('taskPanel');
+    if (!p) return;
+    const lb = document.querySelector('.lifebar');
+    const top = lb ? lb.getBoundingClientRect().bottom + 8 : 176;
+    p.style.top = Math.round(top) + 'px';
+  }
+  function toggleTasks() {
+    const el = document.getElementById('taskPanel');
+    if (!el) { ensureTaskPanel(); return; }
+    el.style.display = el.style.display === 'none' ? '' : 'none';
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem('campus-pano-progress-v1', JSON.stringify({
+        campus: state.campus, sceneId: state.sceneId, clock: state.clock,
+        stamina: state.stamina, mood: state.mood, study: state.study, day: state.day,
+        tasks: TASK_CHAIN.map(t => ({ id: t.id, done: t.done })),
+        walk: { x: state.walk.x, z: state.walk.z, yaw: state.walk.yaw },
+        weather: state.weather
+      }));
+    } catch (e) {}
+  }
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem('campus-pano-progress-v1');
+      if (!raw) return false;
+      const s = JSON.parse(raw);
+      if (s.campus && DATA.campuses[s.campus]) state.campus = s.campus;
+      if (s.sceneId) state.sceneId = s.sceneId;
+      if (typeof s.clock === 'number') state.clock = s.clock;
+      if (s.weather === 'rain' || s.weather === 'sunny') state.weather = s.weather;
+      if (typeof s.stamina === 'number') state.stamina = s.stamina;
+      if (s.mood) state.mood = s.mood;
+      if (typeof s.study === 'number') state.study = s.study;
+      if (s.day) state.day = s.day;
+      if (Array.isArray(s.tasks)) {
+        for (const t of s.tasks) { const m = TASK_CHAIN.find(x => x.id === t.id); if (m) m.done = !!t.done; }
+      }
+      if (s.walk) { state.walk.x = s.walk.x || 0; state.walk.z = s.walk.z || 0; state.walk.yaw = s.walk.yaw || 0; }
+      return true;
+    } catch (e) { return false; }
+  }
+  function resetProgress() {
+    try { localStorage.removeItem('campus-pano-progress-v1'); } catch (e) {}
+    location.reload();
+  }
+
+  // file:// 打开时：Chrome/Edge 会阻断本地图片上传为 WebGL 纹理（全景全黑）。
+  // 这里用一张本地全景图做真实探测：可上传→正常启动；被阻断→显示引导，不再空跑渲染。
+  function probeFileTexture(cb) {
+    if (location.protocol !== 'file:') { cb(false); return; }
+    const img = new Image();
+    let done = false;
+    function finish(blocked) { if (done) return; done = true; cb(blocked); }
+    img.onload = () => {
+      try {
+        const gl = document.createElement('canvas').getContext('webgl');
+        if (!gl) { finish(true); return; }
+        const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.deleteTexture(tex);
+        finish(false);
+      } catch (e) { finish(true); }
+    };
+    img.onerror = () => finish(true);
+    img.src = 'assets/pano/equirect/shahe/465347.jpg';
+    setTimeout(() => finish(true), 4000);
+  }
+
+  function showFileOpenGuide() {
+    const box = document.getElementById('loading');
+    if (!box) return;
+    box.classList.remove('hide');
+    box.innerHTML = '<div class="title" style="font-size:22px;">成电 · 校园漫游</div>' +
+      '<div style="max-width:540px;text-align:center;color:#cbd5e6;font-size:14px;line-height:1.9;padding:0 20px;">' +
+      '你正在用本地文件方式打开（file://）。Chrome/Edge 会阻止本地图片作为 WebGL 全景贴图上传，导致画面全黑。<br>' +
+      '请改用自带的小服务打开：</div>' +
+      '<div style="background:#121826;border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:14px 20px;font-size:13px;color:#dbe6f5;line-height:2;max-width:540px;">' +
+      '① 双击文件夹里的 <b style="color:#ffd27a;">启动校园漫游.bat</b>（会自动打开浏览器）<br>' +
+      '② 或在文件夹地址栏输入 cmd 回车，运行 <code style="color:#ffd27a;">node serve.cjs</code><br>' +
+      '③ 或用 Edge 打开：地址栏访问 <a href="http://127.0.0.1:8765/" style="color:#ffd27a;">http://127.0.0.1:8765/</a></div>' +
+      '<div style="margin-top:16px;"><a href="http://127.0.0.1:8765/" style="display:inline-block;padding:10px 26px;border-radius:8px;background:#d9a441;color:#121826;font-weight:bold;text-decoration:none;">如果服务已启动，点这里打开</a></div>';
+  }
+
+  function initApp() {
+    initThree();
+    loadProgress();
+    document.querySelectorAll('#campusSwitch button').forEach(b => b.classList.toggle('on', b.dataset.campus === state.campus));
+    ensureTaskPanel();
+    refreshScheduleHud();
+    lifeStamina.textContent = Math.round(state.stamina);
+    lifeMood.textContent = state.mood || '平静';
+    applyEnvironment(true);
+    refreshScheduleHud();
+    syncModeButton();
+    setInterval(saveProgress, 5000);
+    const hash = (location.hash || '').match(/#\/scene\/(\d+)/);
+    if (hash) state.sceneId = Number(hash[1]);
+    const pick = findScene(state.campus, state.sceneId);
+    enterScene(pick.id);
+    setTimeout(() => document.getElementById('loading').classList.add('hide'), 600);
+    setInterval(drawMinimap, 800);
+    requestAnimationFrame(animate);
+  }
+
+  function init() {
+    const subEl = document.querySelector('#loading .sub');
+    if (subEl && location.protocol === 'file:') subEl.textContent = '检查本地打开环境…';
+    probeFileTexture(blocked => {
+      if (blocked) { showFileOpenGuide(); return; }
+      initApp();
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
